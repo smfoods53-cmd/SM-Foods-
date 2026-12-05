@@ -1,4 +1,149 @@
-<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><script src="config.js"></script><script src="shim.js"></script></head><body><title>Hajeri Attendance</title>
+<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><script>window.WEB_CFG={api:"__API__",app:"attendance"};</script><script>/* SM Foods web shim: Claude artifact 'claude.use(...)' APIs → Google Apps Script backend */
+(function(){
+var CFG=window.WEB_CFG||{},API=CFG.api,APP=CFG.app,KEY='web_ses_'+APP;
+var ls=function(k){try{return localStorage.getItem(k)}catch(e){return null}},lss=function(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+var SES=null;try{SES=JSON.parse(ls(KEY)||'null')}catch(e){}
+if(SES&&SES.exp<Date.now())SES=null;
+var clone=function(o){return o==null?o:JSON.parse(JSON.stringify(o))};
+async function raw(body){
+  var r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+  var j=await r.json();
+  if(!j.ok){var e=new Error(j.error||'error');e.code=j.code||'error';if(e.code==='auth'&&SES){lss(KEY,null);location.reload()}throw e}
+  return j;
+}
+var api=function(op,b){return raw(Object.assign({op:op,tok:SES&&SES.tok},b||{}))};
+
+/* ---------- login ---------- */
+function el(t,a,c){var e=document.createElement(t);for(var k in(a||{}))k==='style'?e.style.cssText=a[k]:(k.slice(0,2)==='on'?e[k]=a[k]:e.setAttribute(k,a[k]));[].concat(c||[]).forEach(function(x){e.append(x)});return e}
+function showLogin(done){
+  var isD=false;
+  var err=el('div',{style:'color:#b3261e;font-size:13px;min-height:18px;margin:6px 0'});
+  var f1=el('input',{id:'wl_a',autocomplete:'username',inputmode:isD?'text':'tel',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
+  var f2=isD?null:el('input',{id:'wl_b',type:'password',autocomplete:'current-password',placeholder:'PIN / पासवर्ड',style:inp()});
+  var btn=el('button',{id:'wl_go',style:'width:100%;padding:13px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700;margin-top:6px',onclick:go},'आत जा / Enter');
+  function inp(){return 'width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border:1px solid #bbb;border-radius:10px;font-size:16px'}
+  async function go(){btn.disabled=true;err.textContent='';
+    try{var j=await raw(isD?{op:'login',key:f1.value.trim()}:{op:'login',phone:f1.value.trim(),pin:f2.value});
+      SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));ov.remove();done()}
+    catch(e){err.textContent=e.message||'Error';btn.disabled=false}}
+  var ov=el('div',{style:'position:fixed;inset:0;z-index:99999;background:#f4f7f5;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif'},
+    el('div',{style:'background:#fff;border-radius:16px;padding:22px;width:100%;max-width:360px;box-shadow:0 6px 24px rgba(0,0,0,.12)'},
+      [el('h2',{style:'margin:0 0 4px;color:#0b6e4f'},'SM Foods'),el('div',{style:'color:#555;font-size:14px'},isD?'डिलिव्हरी ॲप – लॉगिन / Login':'हजेरी ॲप – लॉगिन / Login'),f1,f2||'',err,btn]));
+  (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);f1.focus()});
+  ov.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
+}
+var ready=new Promise(function(res){SES?res():showLogin(res)}).then(function(){restore();window.__me={uid:SES.uid,role:SES.role,name:SES.name};window.__logout=function(){lss(KEY,null);lss(CK(),null);location.reload()}});
+
+/* ---------- db ---------- */
+var cols={},docSubs={},parent=function(p){return p.split('/').slice(0,-1).join('/')};
+function colOf(p){return cols[p]||(cols[p]={docs:{},since:0,subs:[],loaded:false,err:null})}
+function snapOf(c,filters){
+  var arr=Object.keys(c.docs).filter(function(id){var d=c.docs[id].data;if(!d)return false;
+    return filters.every(function(f){var x=d[f[0]],v=f[2];return f[1]==='>='?x>=v:f[1]==='>'?x>v:f[1]==='<='?x<=v:f[1]==='<'?x<v:x===v})})
+   .map(function(id){var d=c.docs[id].data;return{id:id,exists:true,data:function(){return clone(d)}}});
+  return{docs:arr,size:arr.length,empty:!arr.length};
+}
+function fire(path){var c=cols[path];if(!c||!c.loaded)return;c.subs.slice().forEach(function(s){s.next(snapOf(c,s.filters))})}
+function mergeList(path,res){
+  var c=colOf(path);
+  var changed=false;
+  res.docs.forEach(function(d){var cur=c.docs[d.id];if(cur&&(cur.pending||cur.upd>d.upd))return;
+    if(!cur||JSON.stringify(cur.data)!==JSON.stringify(d.data))changed=true;c.docs[d.id]={data:d.data,upd:d.upd}});
+  c.since=Math.max(c.since,res.now||0);
+  var first=!c.loaded;c.loaded=true;saveSoon();
+  if(first)c.subs.forEach(function(s){s.next(snapOf(c,s.filters))});else if(changed)fire(path);
+}
+
+/* ---------- झटपट उघडण्यासाठी: मागचा डेटा फोनवर साठवा, आधी तोच दाखवा, मग नवीन आणा ---------- */
+var CK=function(){return 'web_c2_'+APP+'_'+(SES&&SES.uid)},docCache={},saveT=null;
+function restore(){try{if(!SES)return;var o=JSON.parse(ls(CK())||'null');if(!o)return;
+  Object.keys(o.c||{}).forEach(function(p){var c=colOf(p);c.docs=o.c[p].docs;c.since=o.c[p].since;c.loaded=true});docCache=o.d||{}}catch(e){}}
+function saveSoon(){if(saveT)return;saveT=setTimeout(function(){saveT=null;try{if(!SES)return;var c={};
+  Object.keys(cols).forEach(function(p){var k=cols[p];if(!k.loaded)return;var d={};Object.keys(k.docs).forEach(function(i){if(k.docs[i].data&&!k.docs[i].pending)d[i]={data:k.docs[i].data,upd:k.docs[i].upd}});c[p]={docs:d,since:k.since}});
+  var t=JSON.stringify({c:c,d:docCache});if(t.length<3500000)lss(CK(),t)}catch(e){}},1500)}
+var ticking=false,again=false;
+async function tick(){
+  if(!SES)return;if(ticking){again=true;return}ticking=true;
+  try{
+    var items=[],meta=[];
+    Object.keys(cols).forEach(function(p){if(cols[p].subs.length){items.push({op:'list',path:p,since:cols[p].since});meta.push({t:'c',p:p})}});
+    Object.keys(docSubs).forEach(function(p){if(docSubs[p].length){items.push({op:'get',path:p});meta.push({t:'d',p:p})}});
+    if(!items.length)return;
+    var j=await api('multi',{items:items});
+    j.res.forEach(function(r,i){var m=meta[i];
+      if(m.t==='c'){var c=cols[m.p];if(!r.ok){if(!c.loaded)c.subs.slice().forEach(function(s){s.err&&s.err({code:r.code,message:r.error})});return}mergeList(m.p,r)}
+      else{var L=docSubs[m.p]||[];if(!r.ok){L.forEach(function(s){if(!s.got)s.err&&s.err({code:r.code,message:r.error})});return}
+        var sig=JSON.stringify(r.data);docCache[m.p]={exists:!!r.exists,data:r.data};saveSoon();L.forEach(function(s){if(s.got&&s.sig===sig)return;s.got=true;s.sig=sig;s.next({id:m.p.split('/').pop(),exists:!!r.exists,data:function(){return clone(r.data)}})})}
+    });
+  }catch(e){}finally{ticking=false;if(again){again=false;setTimeout(tick,0)}}
+}
+/* दर ८ सेकंदांनी: आधी फक्त "बदल झाला का?" हा हलका प्रश्न; बदल असेल तरच डेटा आणतो (म्हणून जलद आणि स्मूथ) */
+var lastStamp=null,lastFull=0,pinging=false;
+async function smartTick(){if(!SES||pinging||ticking)return;pinging=true;
+  try{var j=await api('stamp');if(j.s!==lastStamp||Date.now()-lastFull>45000){lastStamp=j.s;lastFull=Date.now();await tick()}}catch(e){}finally{pinging=false}}
+setInterval(function(){if(!document.hidden)smartTick()},6000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)smartTick()});
+addEventListener('online',tick);
+async function write(op,path,data){
+  var pc=cols[parent(path)],id=path.split('/').pop(),prev=pc&&pc.docs[id];
+  if(pc){var nv=op==='delete'?null:op==='set'?clone(data):Object.assign({},prev&&prev.data||{},clone(data));pc.docs[id]={data:nv,upd:Date.now(),pending:true};fire(parent(path))}
+  try{var j=await api(op,{path:path,data:data});
+    if(pc){pc.docs[id]={data:j.data,upd:j.upd};fire(parent(path))}docCache[path]={exists:!!j.data,data:j.data};saveSoon();
+    (docSubs[path]||[]).forEach(function(s){s.sig=JSON.stringify(j.data);s.got=true;s.next({id:id,exists:!!j.data,data:function(){return clone(j.data)}})});
+  }catch(e){if(pc){pc.docs[id]=prev||{data:null,upd:0};fire(parent(path))}throw e}
+}
+function docRef(path){var id=path.split('/').pop();return{id:id,path:path,
+  get:async function(){var j=await api('get',{path:path});return{id:id,exists:!!j.exists,data:function(){return clone(j.data)}}},
+  set:function(v){return write('set',path,v)},update:function(v){return write('update',path,v)},delete:function(){return write('delete',path)},
+  onSnapshot:function(next,err){var s={next:next,err:err};(docSubs[path]=docSubs[path]||[]).push(s);var dc=docCache[path];if(dc){s.got=true;s.sig=JSON.stringify(dc.data);setTimeout(function(){next({id:id,exists:dc.exists,data:function(){return clone(dc.data)}})},0)}setTimeout(tick,0);return function(){docSubs[path]=docSubs[path].filter(function(x){return x!==s})}}}}
+function query(path,fl){return{
+  where:function(f,op,v){return query(path,fl.concat([[f,op,v]]))},
+  get:async function(){var j=await api('list',{path:path,since:0});var c={docs:{}};j.docs.forEach(function(d){c.docs[d.id]={data:d.data}});return snapOf(c,fl)},
+  onSnapshot:function(next,err){var c=colOf(path),s={next:next,err:err,filters:fl};c.subs.push(s);if(c.loaded)setTimeout(function(){next(snapOf(c,fl))},0);else setTimeout(tick,0);return function(){c.subs=c.subs.filter(function(x){return x!==s})}}}}
+var db={doc:docRef,collection:function(p){var q=query(p,[]);q.path=p;q.doc=function(id){return docRef(p+'/'+(id||(Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4))))};return q}};
+
+var user={id:async function(){return SES.uid},isOwner:async function(){return SES.role==='admin'},canEdit:async function(){return SES.role==='admin'},can:async function(){return true}};
+var downloads={save:async function(r){var b=r.data instanceof Blob?r.data:new Blob([r.data]);var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=r.filename;document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000);return{status:'saved'}}};
+var assets={upload:function(blob){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=async function(){try{var j=await api('upload',{b64:String(fr.result).split(',')[1],mime:blob.type||'image/jpeg'});res({id:j.id,url:window.__blob(j.id)})}catch(e){rej(e)}};fr.onerror=rej;fr.readAsDataURL(blob)})}};
+window.claude={use:async function(n){await ready;return({db:db,user:user,downloads:downloads,assets:assets})[n]||null}};
+window.__blob=function(id){return'https://lh3.googleusercontent.com/d/'+id};
+window.__loc=function(){return new Promise(function(res){try{if(!navigator.geolocation)return res(null);var t=setTimeout(function(){res(null)},9000);navigator.geolocation.getCurrentPosition(function(p){clearTimeout(t);res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy),at:Date.now()})},function(){clearTimeout(t);res(null)},{enableHighAccuracy:true,timeout:8000,maximumAge:0})}catch(e){res(null)}})};
+
+/* ---------- logout + employee accounts (admin) ---------- */
+ready.then(function(){
+  var bar=el('div',{id:'wbar',style:'position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:9000;display:flex;gap:6px;font:12px system-ui,sans-serif'});
+  function pill(t,f,id){return el('button',{id:id||'',style:'padding:5px 9px;border:1px solid #0b6e4f55;border-radius:99px;background:#fffd;color:#0b6e4f;font-size:12px',onclick:f},t)}
+  if(SES.role==='admin')bar.append(pill('👥 '+(APP==='delivery'?'खाती / Staff':'कर्मचारी / Staff'),openAccts,'w_staff'));
+  window.__openAccts=openAccts;
+  if(APP==='attendance')bar.append(pill('⎋ बाहेर / Logout',function(){lss(KEY,null);lss(CK(),null);location.reload()},'w_out'));
+  (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){var host=APP==='attendance'?document.querySelector('.top'):(APP==='delivery'&&bar.children.length?document.querySelector('.top-in'):null);if(host){bar.style.cssText='display:flex;gap:6px;font:12px system-ui,sans-serif;flex-wrap:wrap';host.append(bar)}else document.body.append(bar)});
+});
+async function openAccts(){
+  var ov=el('div',{style:'position:fixed;inset:0;z-index:99998;background:#0007;display:flex;align-items:flex-end;justify-content:center'});
+  var box=el('div',{style:'background:#fff;color:#111;width:100%;max-width:480px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;font:14px system-ui,sans-serif'});
+  ov.append(box);ov.onclick=function(e){if(e.target===ov)ov.remove()};document.body.append(ov);
+  var list=[],unl=[],D=APP==='delivery',RL={main:'मुख्य ॲडमिन',sub:'सब ॲडमिन',delivery:'डिलिव्हरीवाला',sales:'सेल्समन',viewer:'फक्त पाहणारा'};
+  async function load(){try{var r=await api('acct.list');list=r.list;unl=r.users||[]}catch(e){box.textContent=e.message;return}draw()}
+  function draw(){
+    box.replaceChildren(el('h3',{style:'margin:0 0 8px'},'कर्मचारी खाती / Staff accounts'));
+    list.forEach(function(a){var pin=el('input',{placeholder:'नवा PIN',inputmode:'numeric',style:'width:90px;padding:6px;border:1px solid #bbb;border-radius:8px'});
+      box.append(el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #eee'},[
+        el('div',{style:'flex:1;min-width:140px'},[el('b',{},a.name),el('div',{style:'color:#666;font-size:12px'},a.phone+(D?' · '+(RL[a.role]||a.role):'')+(a.active?'':' · बंद / off'))]),pin,
+        el('button',{style:'padding:6px 9px',onclick:async function(){if(!pin.value)return;try{list=(await api('acct.save',{uid:a.uid,name:a.name,phone:a.phone,pin:pin.value,active:a.active,role:a.role})).list;draw()}catch(e){alert(e.message)}}},'PIN बदला'),
+        el('button',{style:'padding:6px 9px',onclick:async function(){try{list=(await api('acct.save',{uid:a.uid,name:a.name,phone:a.phone,active:!a.active,role:a.role})).list;draw()}catch(e){alert(e.message)}}},a.active?'बंद करा':'चालू करा')]))});
+    var n=el('input',{id:'ac_n',placeholder:'नाव / Name',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'}),
+        p=el('input',{id:'ac_p',placeholder:'मोबाइल नंबर / Mobile',inputmode:'tel',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'}),
+        k=el('input',{id:'ac_k',placeholder:'PIN (किमान ४ अंक)',inputmode:'numeric',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'});
+    var rs=D?el('select',{id:'ac_r',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'},Object.keys(RL).map(function(x){var o=el('option',{value:x},RL[x]);if(x==='delivery')o.selected=true;return o})):null;
+    var ln=(D&&unl.length)?el('select',{id:'ac_l',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px',onchange:function(){var u=unl.filter(function(x){return x.id===ln.value})[0];if(u){n.value=u.name;if(rs)rs.value=u.role}}},[el('option',{value:''},'— जुना वापरकर्ता जोडायचा? (नाही / new) —')].concat(unl.map(function(x){return el('option',{value:x.id},x.name+' ('+(RL[x.role]||x.role)+')')}))):null;
+    box.append(el('h4',{style:'margin:14px 0 0'},D?'नवीन खातं / Add account':'नवीन कर्मचारी / Add employee'),ln||'',n,p,k,rs||'',
+      el('button',{id:'ac_add',style:'width:100%;padding:12px;margin-top:10px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-weight:700',onclick:async function(){try{list=(await api('acct.save',{name:n.value,phone:p.value,pin:k.value,role:rs?rs.value:undefined,link:ln&&ln.value?ln.value:undefined})).list;draw()}catch(e){alert(e.message)}}},'जोडा / Add'),
+      el('button',{style:'width:100%;padding:10px;margin-top:8px;border:1px solid #ccc;border-radius:10px;background:#fff',onclick:function(){ov.remove()}},'बंद / Close'));
+  }
+  load();
+}
+})();
+</script></head><body><title>Hajeri Attendance</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -30,7 +175,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:.85rem;color:var(--
 .pill.good{background:var(--good-s);color:var(--good)}.pill.warn{background:var(--warn-s);color:var(--warn)}.pill.bad{background:var(--bad-s);color:var(--bad)}.pill.sun{background:var(--sun);color:var(--sun-ink)}
 .tw{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:.9rem;white-space:nowrap}th{color:var(--muted);font-weight:600}td.r,th.r{text-align:right}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.d{border-radius:8px;padding:6px 2px;text-align:center;font-size:.8rem;background:var(--bg);border:1px solid var(--line)}.d b{display:block;font-size:.95rem}
-.d.P{background:var(--good-s);color:var(--good)}.d.A{background:var(--bad-s);color:var(--bad)}.d.H,.d.L{background:var(--warn-s);color:var(--warn)}.d.S{background:var(--sun);color:var(--sun-ink)}.d.q{border-color:var(--accent)}
+.d.P{background:var(--good-s);color:var(--good)}.d.A{background:var(--bad-s);color:var(--bad)}.d.H,.d.L{background:var(--warn-s);color:var(--warn)}.d.S,.d.C{background:var(--sun);color:var(--sun-ink)}.d.C{outline:2px solid var(--good)}.d.q{border-color:var(--accent)}
 .thumb{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}
 .empty{padding:24px;text-align:center;color:var(--muted)}
 #sheetRoot{position:fixed;inset:0;z-index:50;display:none;background:rgba(10,20,17,.55)}#sheetRoot.on{display:flex;align-items:flex-end;justify-content:center}
@@ -144,7 +289,7 @@ function watchEmp(uid){
 const wr=async(path,data,merge)=>{try{const r=db.doc(path);if(merge){const g=await r.get();if(g.exists)await r.update(data);else await r.set(data)}else await r.set(data);return true}catch(e){toast(T('सेव्ह झालं नाही. पुन्हा प्रयत्न करा.','Could not save. Please try again.'),true);return false}};
 
 /* ---------- calculations ---------- */
-const STAT={P:['हजर','Present'],H:['अर्धा दिवस','Half day'],A:['रजा (आपोआप, बिनपगारी)','Leave (auto, unpaid)'],L:['रजा (पगारी)','Paid leave'],S:['रविवार','Sunday'],'?':['आज बाकी','Today pending'],F:['पुढे','Upcoming'],'-':['—','—']};
+const STAT={P:['हजर','Present'],H:['अर्धा दिवस','Half day'],A:['रजा (आपोआप, बिनपगारी)','Leave (auto, unpaid)'],L:['रजा (पगारी)','Paid leave'],S:['रविवार','Sunday'],C:['भरपाईचा रविवार (काम केलं)','Make-up Sunday (worked)'],'?':['आज बाकी','Today pending'],F:['पुढे','Upcoming'],'-':['—','—']};
 const stLbl=c=>T(STAT[c][0],STAT[c][1]);
 const subsList=()=>S.roles.subs||[];
 const reqDec=(uid,id)=>{const k=uid+'_'+id;if(S.dec[k])return S.dec[k];let best=null;
@@ -170,18 +315,21 @@ function dayStatus(uid,d){
   const sal=S.sal[uid],e=S.emps[uid];const from=(sal&&sal.from)||(e&&e.joined)||'0000-00-00';
   if(d<from)return '-';
   if(sal&&sal.exit&&d>sal.exit)return '-';
-  if(dowOf(d)===0)return 'S';
-  const ym=ymOf(d);const a=((S.adj[uid+'_'+ym]||{}).days||{})[d];if(a)return a;
+  const ym=ymOf(d);const a=((S.adj[uid+'_'+ym]||{}).days||{})[d];
+  if(dowOf(d)===0)return a==='C'?'C':'S';
+  if(a)return a;
   {const r0=(((S.att[uid]||{})[ym]||{}).days||{})[d];if(r0)return r0.half?'H':'P'}
   if(paidLeave(uid,d))return 'L';
   const t=today();return d>t?'F':d===t?'?':'A'}
 function stats(uid,ym,upto){
-  const n=lastDay(ym),c={P:0,H:0,A:0,L:0,S:0,'?':0,F:0,'-':0},up=upto||today();let paid=0,work=0,remain=0;
+  const n=lastDay(ym),c={P:0,H:0,A:0,L:0,S:0,C:0,'?':0,F:0,'-':0},up=upto||today();let paid=0,work=0,remain=0,cU=0,aU=0;
   for(let i=1;i<=n;i++){const d=ym+'-'+pad(i),s=dayStatus(uid,d);c[s]++;
-    if(d<=up&&(s==='P'||s==='S'||s==='L'))paid++;if(d<=up&&s==='H')paid+=.5;
-    if(s!=='S'&&s!=='-')work++;if(d>=today()&&(s==='?'||s==='F'))remain++}
+    if(d<=up&&(s==='P'||s==='S'||s==='C'||s==='L'))paid++;if(d<=up&&s==='H')paid+=.5;
+    if(d<=up&&s==='C')cU++;if(d<=up&&s==='A')aU++;
+    if(s!=='S'&&s!=='C'&&s!=='-')work++;if(d>=today()&&(s==='?'||s==='F'))remain++}
+  const off=Math.min(cU,aU);paid+=off; /* make-up Sundays cancel unpaid leave, same month only */
   const m=salFor(uid,ym),rate=m/n;
-  return{...c,days:n,paid,work,remain,rate,earned:r2(rate*paid),monthly:m}}
+  return{...c,S:c.S+c.C,days:n,paid,work,remain,rate,off,earned:r2(rate*paid),monthly:m}}
 const advList=(uid,ym)=>Object.entries(S.adv[uid]||{}).map(([id,r])=>({id,...r,dec:reqDec(uid,id)})).filter(a=>a.dec&&a.dec.status==='approved'&&ymOf(a.dec.at.slice(0,10))===ym);
 const advTotal=(uid,ym)=>advList(uid,ym).reduce((s,a)=>s+num(a.amount),0);
 const endOf=ym=>{const t=today();const e=ym+'-'+pad(lastDay(ym));return t<e?t:e};
@@ -269,15 +417,17 @@ function registerView(){const st={name:'',phone:''};
 /* ---------- employee views ---------- */
 function summaryCards(uid,ym){const s=stats(uid,ym,endOf(ym));const isNow=ym===ymOf(today());
   return h('div',{class:'grid'},
-    kpi(T('हजर दिवस','Days present'),s.P+(s.H?' + '+s.H+'×½':''),T('रविवार धरून पगारी: ','Paid incl. Sundays: ')+s.paid),
+    kpi(T('हजर दिवस','Days present'),s.P+(s.H?' + '+s.H+'×½':''),T('रविवार धरून पगारी: ','Paid incl. Sundays: ')+s.paid+(s.off?T(' (भरपाई '+s.off+')',' (make-up '+s.off+')'):'')),
     kpi(T('महिन्याचे एकूण दिवस','Days in month'),s.days,T('रविवार ','Sundays ')+s.S+T(' · कामाचे ',' · working ')+s.work),
     isNow?kpi(T('अजून काम करायचे','Working days left'),s.remain,T('आजपासून, रविवार वगळून','From today, excluding Sundays'),s.remain?'':'good'):kpi(T('आपोआप रजा','Auto leave'),s.A,'',s.A?'bad':''))}
 function empToday(){return h('div',{style:'display:flex;flex-direction:column;gap:12px'},empHero(),empToday0())}
 function empToday0(){const t=today(),ym=ymOf(t),rec=((((S.att[UID]||{})[ym]||{}).days)||{})[t],me=S.emps[UID];
   const st=dayStatus(UID,t);
   const card=h('div',{class:'card'});
-  card.append(h('div',{class:'row sb'},h('h2',null,fmtD(t)),h('span',{class:'pill '+(st==='P'?'good':st==='S'?'sun':'warn')},stLbl(st==='?'?'?':st))));
-  if(st==='S'&&!rec)card.append(h('p',{class:'muted'},T('आज रविवार आहे, पगारी सुट्टी. हजेरीची गरज नाही.','Today is Sunday, a paid holiday. No attendance needed.')));
+  card.append(h('div',{class:'row sb'},h('h2',null,fmtD(t)),h('span',{class:'pill '+(st==='P'?'good':st==='S'||st==='C'?'sun':'warn')},stLbl(st==='?'?'?':st))));
+  if(st==='S'&&!rec)card.append(h('p',{class:'muted'},T('आज रविवार आहे, पगारी सुट्टी. हजेरीची गरज नाही. या महिन्यात रजा घेतली असेल तर आज काम करून हजेरी लावा; ॲडमिनने मंजूर केल्यावर ती रजा भरून निघेल (भरपाईचा रविवार).','Today is Sunday, a paid holiday. No attendance needed. If you took leave this month, work today and mark attendance; once the admin approves, one leave day is made up (make-up Sunday).')));
+  if(st==='S'&&rec)card.append(h('p',{class:'muted'},T('हजेरी लागली. भरपाईचा रविवार म्हणून ॲडमिनच्या मंजुरीची वाट पाहत आहे.','Attendance marked. Waiting for the admin to approve it as a make-up Sunday.')));
+  if(st==='C')card.append(h('p',{class:'muted'},T('आजचा रविवार ॲडमिनने भरपाईचा रविवार म्हणून मंजूर केला आहे. या महिन्याची एक बिनपगारी रजा भरून निघेल.','The admin approved today as a make-up Sunday. It cancels one unpaid leave day of this month.')));
   const rl=rulesOf(UID),nm_=nowMin();
   if(!rec&&st!=='S'&&rl.remA.some(x=>nm_>=toMin(x)))card.append(h('div',{class:'pill warn',style:'margin-bottom:8px;display:block'},'🔔 '+T('हजेरी लावायची बाकी आहे!','Attendance is still pending!')));
   if(rec&&!rec.end&&nm_>=toMin(rl.remE[0]))card.append(h('div',{class:'pill warn',style:'margin-bottom:8px;display:block'},'🔔 '+T('तुमचा "दिवस संपला" बाकी आहे.','Your "End day" is pending.')));
@@ -418,13 +568,15 @@ async function subDecide(r,status){const at=new Date().toISOString(),k=r.uid+'_'
 /* ---------- admin views ---------- */
 const pendingLeave=()=>{const o=[];for(const uid in S.leave)for(const id in S.leave[uid])if(!reqDec(uid,id))o.push({uid,id,...S.leave[uid][id]});return o.sort((a,b)=>a.at.localeCompare(b.at))};
 const pendingAdv=()=>{const o=[];for(const uid in S.adv)for(const id in S.adv[uid])if(!reqDec(uid,id))o.push({uid,id,...S.adv[uid][id]});return o.sort((a,b)=>a.at.localeCompare(b.at))};
-const pendingCount=()=>pendingLeave().length+pendingAdv().length;
+const pendingSun=()=>{const o=[];for(const uid in S.att){if(!S.emps[uid])continue;for(const ym in S.att[uid]){const dd=((S.att[uid][ym]||{}).days)||{},ad=((S.adj[uid+'_'+ym]||{}).days)||{};for(const d in dd)if(dowOf(d)===0&&!ad[d]&&dayStatus(uid,d)!=='-')o.push({uid,d,ym,rec:dd[d]})}}return o.sort((a,b)=>a.d.localeCompare(b.d))};
+const pendingCount=()=>pendingLeave().length+pendingAdv().length+pendingSun().length;
+async function decSun(uid,d,k){const ym=ymOf(d),id=uid+'_'+ym,days={...((S.adj[id]||{}).days||{})};days[d]=k;if(await wr('adj/'+id,{days})){S.adj[id]={days};toast(T('सेव्ह झालं','Saved'));schedule()}}
 const nm=uid=>(S.emps[uid]||{}).name||uid;
 function adminToday(){const t=today(),ym=ymOf(t),L=empList();let p=0,a=0,late=0,open=0;const nm_=nowMin();
   const rows=L.map(e=>{const s=dayStatus(e.id,t),rec=(((S.att[e.id]||{})[ym]||{}).days||{})[t],rl=rulesOf(e.id);
     if(s==='P'||s==='H')p++;if(s==='?'||s==='A')a++;const lt=lateOf(e.id,rec);if(lt)late++;const endPend=rec&&!rec.end&&nm_>=toMin(rl.end);if(endPend)open++;
     return h('div',{class:'person'},av(e.name),
-      h('div',{style:'flex:1;min-width:0'},h('div',null,h('b',null,e.name),' ',h('span',{class:'pill '+(s==='P'?'good':s==='S'?'sun':s==='L'||s==='H'?'warn':'bad')},stLbl(s)),lt?h('span',{class:'pill bad',style:'margin-left:4px'},T('उशीर','Late')):''),
+      h('div',{style:'flex:1;min-width:0'},h('div',null,h('b',null,e.name),' ',h('span',{class:'pill '+(s==='P'?'good':s==='S'||s==='C'?'sun':s==='L'||s==='H'?'warn':'bad')},stLbl(s)),lt?h('span',{class:'pill bad',style:'margin-left:4px'},T('उशीर','Late')):''),
         h('div',{class:'small muted'},empCode(e.id)+' · '+(catOf(e.id)==='office'?T('ऑफिस','Office'):T('डिलिव्हरी/बाहेर','Field'))),
         h('div',{class:'small'},rec?'🟢 '+rec.t+' ':'',mapLink(rec&&rec.loc),rec&&rec.end?h('span',null,' · 🔴 '+rec.end.t+' ',mapLink(rec.end.loc),' · '+hoursOf(rec).toFixed(1)+T(' तास',' h')):(endPend?h('span',{class:'pill warn',style:'margin-left:6px'},T('बाकी','Pending')):''))),
       rec&&rec.photo?h('img',{class:'thumb',src:photoUrl(rec.photo),alt:'',onclick:()=>showPhoto(rec.photo)}):'')});
@@ -452,7 +604,7 @@ function adminEmps(){const ym=ymOf(today());
     old.length?h('div',{class:'card'},h('h3',null,'📁 '+T('आधीचे कर्मचारी','Former employees')+' ('+old.length+')'),h('div',{class:'small muted'},T('रुजू झाल्यापासून सोडेपर्यंतचा सगळा डेटा जपलेला आहे. ⬇ दाबून पूर्ण इतिहास Excel मध्ये मिळेल.','All data from joining to exit is kept. Tap ⬇ for the full history in Excel.')),old.map(row)):'')}
 function empHero(){const t=today(),me=S.emps[UID]||{},st=dayStatus(UID,t),first=String(me.name||'').split(' ')[0];
   return h('div',{class:'hero'},av(me.name||'?',60),h('div',{style:'flex:1;min-width:150px'},h('h2',null,T('नमस्कार, ','Hello, ')+first+' 👋'),h('div',{class:'sub'},WD()[dowOf(t)]+' · '+fmtD(t)+' · '+empCode(UID)),
-    h('div',{class:'chips',style:'margin-top:8px'},h('span',{class:'chip'},(st==='P'||st==='H'?'✅ ':st==='S'?'🌤 ':'⏳ ')+stLbl(st==='?'?'?':st)))))}
+    h('div',{class:'chips',style:'margin-top:8px'},h('span',{class:'chip'},(st==='P'||st==='H'||st==='C'?'✅ ':st==='S'?'🌤 ':'⏳ ')+stLbl(st==='?'?'?':st)))))}
 function empSheet(uid){
   const e=S.emps[uid],cur=S.sal[uid]||{};const st={code:e.code||empCode(uid),exit:cur.exit||'',monthly:cur.monthly||'',from:cur.from||e.joined||today(),active:cur.active!==false,ym:ymOf(today()),cat:catOf(uid),geo:!!(S.roles.geo||{})[uid],sub:subsList().includes(uid)};
   openSheet(e.name,(b,f,draw)=>{
@@ -477,11 +629,12 @@ function empSheet(uid){
       if(await wr('sal/'+uid,doc)&&await wr('roles/main',rd)&&(code===(e.code||'')||await wr('emp/'+uid,{code},true))){if(code)S.emps[uid]={...S.emps[uid],code};S.sal[uid]=doc;S.roles=rd;toast(T('सेव्ह झालं','Saved'));closeSheet();schedule()}}},T('सेव्ह करा','Save')))})}
 function fixDay(uid,d,redraw){
   const ym=ymOf(d);const opts=[['',T('आपोआप (हजेरीनुसार)','Auto (by attendance)')],['P',STAT.P[LANG==='en'?1:0]],['H',STAT.H[LANG==='en'?1:0]],['A',STAT.A[LANG==='en'?1:0]],['L',STAT.L[LANG==='en'?1:0]]];
+  if(dowOf(d)===0)opts.splice(0,opts.length,['',T('आपोआप (हजेरीनुसार)','Auto (by attendance)')],['C',STAT.C[LANG==='en'?1:0]],['S',STAT.S[LANG==='en'?1:0]]);
   openSheet(fmtD(d),(b)=>{const rec=(((S.att[uid]||{})[ym]||{}).days||{})[d];
     if(rec)b.append(h('div',{class:'row'},T('हजेरी लावली ','Marked at ')+rec.t,rec.photo?h('img',{class:'thumb',src:photoUrl(rec.photo),alt:'',onclick:()=>showPhoto(rec.photo)}):''));
     opts.forEach(([k,l])=>b.append(h('button',{class:'btn',onclick:async()=>{const id=uid+'_'+ym,days={...((S.adj[id]||{}).days||{})};if(k)days[d]=k;else delete days[d];
       if(await wr('adj/'+id,{days})){S.adj[id]={days};closeSheet();redraw();schedule()}}},l)))})}
-function adminReqs(){const pl=pendingLeave(),pa=pendingAdv();
+function adminReqs(){const pl=pendingLeave(),pa=pendingAdv(),ps=pendingSun();
   const lc=pl.map(r=>h('div',{class:'card'},h('div',{class:'row sb'},h('b',null,nm(r.uid)),h('span',{class:'small muted'},fmtD(r.at.slice(0,10)))),
     h('div',null,fmtD(r.from)+(r.to!==r.from?' → '+fmtD(r.to):'')+' · '+r.days+T(' दिवस',' days')),r.reason?h('div',{class:'muted'},r.reason):'',
     h('div',{class:'row',style:'margin-top:8px'},h('button',{class:'btn sm primary',onclick:()=>decide(r,'leave','approved',true)},T('मंजूर (पगारी)','Approve (paid)')),h('button',{class:'btn sm',onclick:()=>decide(r,'leave','approved',false)},T('मंजूर (बिनपगारी)','Approve (unpaid)')),h('button',{class:'btn sm bad',onclick:()=>decide(r,'leave','rejected',false)},T('नाकारा','Reject')))));
@@ -490,15 +643,16 @@ function adminReqs(){const pl=pendingLeave(),pa=pendingAdv();
       h('div',null,T('मागणी ','Asked ')+inr(r.amount)),r.reason?h('div',{class:'muted'},r.reason):'',r.photo?h('button',{class:'btn sm',onclick:()=>showPhoto(r.photo)},'📎 '+T('फोटो पहा','View photo')):'',
       h('table',null,h('tbody',null,h('tr',null,h('td',null,T('आतापर्यंत कमाई','Earned so far')),h('td',{class:'r'},inr(s.earned))),h('tr',null,h('td',null,T('या महिन्याची आधीची उचल','Advance already this month')),h('td',{class:'r'},inr(prev))),h('tr',null,h('td',null,T('खरेदी + दंड (या महिन्याचे)','Purchases + penalties (this month)')),h('td',{class:'r'},inr(ledTotal(r.uid,ym)))),h('tr',null,h('td',null,h('b',null,T('मंजूर केल्यावर शिल्लक','Balance after approval'))),h('td',{class:'r',style:'color:'+(after<0?'var(--bad)':'var(--good)')},h('b',null,(after<0?'−':'')+inr(Math.abs(after))))))),
       h('div',{class:'row',style:'margin-top:8px'},h('button',{class:'btn sm primary',onclick:()=>decide(r,'adv','approved',false)},T('मंजूर करा','Approve')),h('button',{class:'btn sm bad',onclick:()=>decide(r,'adv','rejected',false)},T('नाकारा','Reject'))))});
-  return h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h3',null,T('सुट्टीचे अर्ज','Leave requests')),lc.length?lc:h('div',{class:'card empty'},T('काही बाकी नाही','Nothing pending')),h('h3',null,T('उचलीच्या विनंत्या','Advance requests')),ac.length?ac:h('div',{class:'card empty'},T('काही बाकी नाही','Nothing pending')))}
+  const sc=ps.map(r=>h('div',{class:'card'},h('div',{class:'row sb'},h('b',null,nm(r.uid)),h('span',{class:'small muted'},fmtD(r.d))),h('div',null,T('रविवारी हजेरी लावली ','Marked attendance on Sunday ')+r.rec.t),h('div',{class:'small muted'},T('मंजूर केल्यास या महिन्याची एक बिनपगारी रजा भरून निघेल.','If approved, one unpaid leave of this month is made up.')),h('div',{class:'row',style:'margin-top:8px'},h('button',{class:'btn sm primary',onclick:()=>decSun(r.uid,r.d,'C')},T('भरपाईचा रविवार मंजूर','Approve make-up Sunday')),h('button',{class:'btn sm bad',onclick:()=>decSun(r.uid,r.d,'S')},T('नाकारा (साधा रविवार)','Reject (plain Sunday)')))));
+  return h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h3',null,T('भरपाई रविवार मंजुरी','Make-up Sunday approvals')),sc.length?sc:h('div',{class:'card empty'},T('काही बाकी नाही','Nothing pending')),h('h3',null,T('सुट्टीचे अर्ज','Leave requests')),lc.length?lc:h('div',{class:'card empty'},T('काही बाकी नाही','Nothing pending')),h('h3',null,T('उचलीच्या विनंत्या','Advance requests')),ac.length?ac:h('div',{class:'card empty'},T('काही बाकी नाही','Nothing pending')))}
 async function decide(r,kind,status,paid){
   const doc={uid:r.uid,kind,status,paid:!!paid,note:'',by:UID,at:new Date().toISOString()};
   if(kind==='adv'&&status==='approved')doc.receipt='ADV-'+doc.at.slice(0,10).replace(/-/g,'')+'-'+r.id.slice(-4).toUpperCase();
   if(await wr('dec/'+r.uid+'_'+r.id,doc)){S.dec[r.uid+'_'+r.id]=doc;toast(T('सेव्ह झालं','Saved'));schedule()}}
 function reportData(ym){const L=empListFor(ym);const up=endOf(ym);
-  const sum=[[T('नाव','Name'),T('मासिक पगार','Monthly salary'),T('हजर','Present'),T('अर्धा','Half'),T('आपोआप रजा','Auto leave'),T('पगारी रजा','Paid leave'),T('रविवार','Sundays'),T('पगारी दिवस','Paid days'),T('रोजचा दर','Per-day rate'),T('कमाई','Earned'),T('उचल','Advance'),T('खरेदी','Purchases'),T('दंड','Penalty'),T('देय रक्कम','Net payable'),T('उशीर','Late'),T('दिवस संपला नाही','Day-end missing'),'ID']];
+  const sum=[[T('नाव','Name'),T('मासिक पगार','Monthly salary'),T('हजर','Present'),T('अर्धा','Half'),T('आपोआप रजा','Auto leave'),T('पगारी रजा','Paid leave'),T('रविवार','Sundays'),T('पगारी दिवस','Paid days'),T('रोजचा दर','Per-day rate'),T('कमाई','Earned'),T('उचल','Advance'),T('खरेदी','Purchases'),T('दंड','Penalty'),T('देय रक्कम','Net payable'),T('उशीर','Late'),T('दिवस संपला नाही','Day-end missing'),'ID',T('भरपाई रविवार','Make-up Sundays'),T('रजा भरून निघाल्या','Leave adjusted')]];
   const ids=[];L.forEach(e=>{const s=stats(e.id,ym,up),a=advTotal(e.id,ym),pu=ledTotal(e.id,ym,'pur'),pe=ledTotal(e.id,ym,'pen');let lt=0,me=0;const dd=(((S.att[e.id]||{})[ym]||{}).days)||{};for(const k in dd){if(k>up)continue;if(lateOf(e.id,dd[k]))lt++;if(!dd[k].end&&k<today())me++}
-    sum.push([e.name,s.monthly,s.P,s.H,s.A,s.L,s.S,s.paid,r2(s.rate),s.earned,a,pu,pe,r2(s.earned-a-pu-pe),lt,me,empCode(e.id)]);ids.push(e.id)});
+    sum.push([e.name,s.monthly,s.P,s.H,s.A,s.L,s.S,s.paid,r2(s.rate),s.earned,a,pu,pe,r2(s.earned-a-pu-pe),lt,me,empCode(e.id),s.C,s.off]);ids.push(e.id)});
   const grid=[[T('नाव','Name'),...Array.from({length:lastDay(ym)},(_,i)=>i+1)]];
   L.forEach(e=>grid.push([e.name,...Array.from({length:lastDay(ym)},(_,i)=>{const s=dayStatus(e.id,ym+'-'+pad(i+1));return s==='F'||s==='?'?'':s==='-'?'-':s})]));
   const tm=[[T('नाव','Name'),T('तारीख','Date'),T('आले','In'),T('गेले','Out'),T('तास','Hours'),T('उशीर','Late'),T('आलेलं लोकेशन','In location'),T('गेलेलं लोकेशन','Out location')]];
@@ -585,6 +739,7 @@ async function slipCanvas(d){
   info.forEach((it,i)=>{const col=i%2,row=Math.floor(i/2),x=92+col*560,y=278+row*52;tx(it[0],x,y,{s:19,c:'#5d6b66'});tx(it[1],x,y+28,{w:600,s:27,mw:500})});
   tx('ATTENDANCE · हजेरी सारांश',60,540,{w:700,s:24,c:'#0b6e5f'});
   const tiles=[['Days in month','महिना दिवस',s.days,'#e8f1fd','#2f4a8a'],['Present','हजर',s.P,'#e2f3e7','#1b7f3b'],['Half day','अर्धा दिवस',s.H,'#fbefd2','#9a6200'],['Paid leave','पगारी रजा',s.L,'#e0f4f0','#0b6e5f'],['Unpaid leave','बिनपगारी रजा',s.A,'#fbe3e1','#b3261e'],['Sundays','रविवार',s.S,'#ece9fb','#5b45c8'],['Paid days','पगारी दिवस',fmtN(s.paid),'#0b6e5f','#ffffff']];
+  if(s.C>0||s.off>0){tx('Make-up Sundays worked · भरपाईचे रविवार: '+s.C+'   →   unpaid leave adjusted · रजा भरून निघाल्या: '+s.off+' (same month only · त्याच महिन्यात)',60,712,{w:600,s:20,c:'#1b7f3b',mw:W-120})}
   const tw=(W-120-6*12)/7;
   tiles.forEach((t,i)=>{const x=60+i*(tw+12);rrect(g,x,562,tw,122,16,t[3]);tx(t[2],x+tw/2,622,{w:700,s:44,c:t[4],a:'center'});tx(t[0],x+tw/2,652,{s:18,c:t[4],a:'center',mw:tw-8});tx(t[1],x+tw/2,675,{s:16,c:t[4],a:'center',mw:tw-8})});
   const tbl=(x,w,title,col,rows,tl,tv)=>{rrect(g,x,730,w,52,12,col);tx(title,x+20,765,{w:700,s:24,c:'#fff'});
@@ -682,6 +837,6 @@ function dlHistory(uid){if(!ADMIN||!adminOK)return;const d=histData(uid);
   schedule();
 })();
 schedule();
-window.__t={S,slipData,histData,empCode,salFor,isLeft,empListFor,ledTotal,stats,dayStatus,advTotal,reportData,decide,get adminOK(){return adminOK},set adminOK(v){adminOK=v}};
+window.__t={S,pendingSun,decSun,slipData,histData,empCode,salFor,isLeft,empListFor,ledTotal,stats,dayStatus,advTotal,reportData,decide,get adminOK(){return adminOK},set adminOK(v){adminOK=v}};
 </script>
 </body></html>
