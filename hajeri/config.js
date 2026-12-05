@@ -1,1 +1,1 @@
-window.WEB_CFG={api:"PASTE_YOUR_APPS_SCRIPT_URL_HERE",app:"attendance"};
+window.WEB_CFG={api:"https://script.google.com/macros/s/AKfycbx9a9UIPR6EbRCRQbSMieMLMQcdui0XK6wCrVQfE_3xhGrSkdsZzORUtNr9zxnz5L0C/exec",app:"attendance"};
