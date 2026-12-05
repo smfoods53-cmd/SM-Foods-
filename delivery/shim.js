@@ -49,7 +49,7 @@ function showLogin(done){
     catch(e){err.textContent=e.message||'Error';btn.disabled=false}}
   var ov=el('div',{style:'position:fixed;inset:0;z-index:99999;background:#f4f7f5;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif'},
     el('div',{style:'background:#fff;border-radius:16px;padding:22px;width:100%;max-width:360px;box-shadow:0 6px 24px rgba(0,0,0,.12)'},
-      [el('h2',{style:'margin:0 0 4px;color:#0b6e4f'},'SM Foods'),el('div',{style:'color:#555;font-size:14px'},isD?'डिलिव्हरी ॲप – लॉगिन / Login':'हजेरी ॲप – लॉगिन / Login'),el('form',{id:'wl_form',autocomplete:'on',onsubmit:function(ev){ev.preventDefault();go()}},[f1,f2||'',err,btn])]));
+      [el('h2',{style:'margin:0 0 4px;color:#0b6e4f'},'SM Foods'),el('div',{style:'color:#555;font-size:14px'},APP==='delivery'?'डिलिव्हरी ॲप – लॉगिन / Login':'हजेरी ॲप – लॉगिन / Login'),el('form',{id:'wl_form',autocomplete:'on',onsubmit:function(ev){ev.preventDefault();go()}},[f1,f2||'',err,btn])]));
   (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);f1.focus()});
   ov.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
 }

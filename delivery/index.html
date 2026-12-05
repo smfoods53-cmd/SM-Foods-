@@ -213,29 +213,33 @@ function parseDateCell(v){
   if(!m)return null;let y=+m[3];if(y<100)y+=2000;return y+'-'+pad(m[2])+'-'+pad(m[1]);
 }
 function headerRow(rows,key){for(let i=0;i<rows.length;i++){const r=rows[i]||[];if(r.some(c=>str(c).toLowerCase()===key))return i}return -1}
+const headerRowAny=(rows,keys)=>{for(const k of keys){const i=headerRow(rows,k);if(i>=0)return i}return -1};
+const pk=(m,...ks)=>{for(const k of ks)if(m[k]!=null)return m[k];return undefined};
 function colMap(hdr){const m={};(hdr||[]).forEach((c,i)=>{if(c!=null&&str(c))m[str(c).toLowerCase()]=i});return m}
 function parseSale(repRows,itemRows){
   const out={bills:[],credit:0,creditList:[],warn:[],skipped:0};
-  const hi=headerRow(repRows,'invoice no.');
+  const hi=headerRowAny(repRows,['invoice no.','invoice no','invoice number']);
   if(hi<0)throw new Error('"Invoice No." हा रकाना सापडला नाही. हा व्यापारचा सेल रिपोर्ट आहे का?');
-  const m=colMap(repRows[hi]);const need=['date','party name','total amount','transaction type'];
+  const m=colMap(repRows[hi]);const need=['date','party name','total amount'];
   for(const k of need)if(m[k]==null)throw new Error('"'+k+'" हा रकाना फाईलमध्ये नाही.');
   const items={};
-  if(itemRows){const ii=headerRow(itemRows,'invoice no.');
+  if(itemRows){const ii=headerRowAny(itemRows,['invoice no.','invoice no','invoice no./txn no.']);
     if(ii>=0){const im=colMap(itemRows[ii]);
       for(let i=ii+1;i<itemRows.length;i++){const r=itemRows[i];if(!r)continue;
-        const inv=str(r[im['invoice no.']]),name=str(r[im['item name']]);if(!inv||!name)continue;
-        (items[inv]=items[inv]||[]).push({name,qty:num(r[im['quantity']]),unit:str(r[im['unit']]),rate:num(r[im['price/unit']]),amount:num(r[im['amount']])});}}}
+        const inv=str(r[pk(im,'invoice no.','invoice no','invoice no./txn no.')]),name=str(r[im['item name']]);if(!inv||!name)continue;
+        if(im['transaction type']!=null&&!/^sale\s*$/i.test(str(r[im['transaction type']])))continue;
+        const qty=num(r[im['quantity']]),rate=num(r[pk(im,'price/unit','unitprice','unit price')]),amt=pk(im,'amount')!=null&&str(r[im['amount']])!==''?num(r[im['amount']]):r2(qty*rate);
+        (items[inv]=items[inv]||[]).push({name,qty,unit:str(r[im['unit']]),rate,amount:amt});}}}
   const seen=new Set();
   for(let i=hi+1;i<repRows.length;i++){const r=repRows[i];if(!r)continue;
-    const inv=str(r[m['invoice no.']]);if(!inv)continue;
-    const type=str(r[m['transaction type']]).toLowerCase();
+    const inv=str(r[pk(m,'invoice no.','invoice no','invoice number')]);if(!inv)continue;
+    const type=m['transaction type']!=null?str(r[m['transaction type']]).toLowerCase():'sale';
     if(type!=='sale'){if(type.includes('credit')){out.credit++;const cd=parseDateCell(r[m['date']]);if(cd)out.creditList.push({id:idSafe(inv),inv,date:cd,party:str(r[m['party name']]).replace(/\s+/g,' '),total:num(r[m['total amount']])})}else out.skipped++;continue}
     if(seen.has(inv))continue;seen.add(inv);
     const date=parseDateCell(r[m['date']]);if(!date){out.warn.push(inv+': तारीख वाचता आली नाही');continue}
     const b={id:idSafe(inv),inv,date,party:str(r[m['party name']]).replace(/\s+/g,' '),
-      phone:str(r[m['phone no.']]),gstin:str(r[m["party's gstin no."]]),
-      total:num(r[m['total amount']]),received:num(r[m['received amount']]),balance:num(r[m['balance amount']]),
+      phone:str(r[pk(m,'phone no.','party phone no.')]),gstin:str(r[pk(m,"party's gstin no.",'gstin')]),
+      total:num(r[m['total amount']]),received:num(r[pk(m,'received amount','received/paid amount')]),balance:num(r[pk(m,'balance amount','balance due')]),
       pay:str(r[m['payment status']]),items:items[inv]||[]};
     if(b.items.length){const sum=r2(b.items.reduce((a,x)=>a+x.amount,0));
       if(Math.abs(sum-b.total)>1)out.warn.push(inv+' ('+b.party+'): प्रोडक्टची बेरीज '+inr(sum)+' आणि बिल '+inr(b.total)+' जुळत नाही');}
@@ -312,6 +316,7 @@ function render(){
   if(!LANG_SET){$('#meBox').replaceChildren();$('#navBox').replaceChildren();$('#app').replaceChildren(langChooser());return}
   const a=document.activeElement;const keep=a&&a.id&&$('#app').contains(a)?{id:a.id,s:a.selectionStart,e:a.selectionEnd}:null;
   const app=$('#app');
+  if(window.__me&&!ME&&S.ready.users&&!F.auto){const m=window.__me;const u=m.role==='admin'?Object.values(S.users).filter(x=>x.role==='main'&&x.active!==false)[0]:S.users[m.uid];if(u&&u.active!==false){F.auto=true;ME={...u}}}
   if(F.restore&&S.ready.users){const u0=S.users[F.restore];F.restore=null;if(u0&&u0.active!==false)ME={...u0}}
   if(!db){if(!booted){app.replaceChildren(h('div',{class:'empty'},'लोड होत आहे…'));return}app.replaceChildren(h('div',{class:'card empty'},'डेटा जोडता आला नाही. हे ॲप Claude मधून उघडा आणि साइन इन असल्याची खात्री करा.'));return}
   if(S.err&&!S.ready.users){app.replaceChildren(h('div',{class:'card empty'},'डेटा मिळत नाही. नेट तपासा आणि पान पुन्हा उघडा.'));return}
@@ -338,9 +343,10 @@ async function sha(s){try{const b=await crypto.subtle.digest('SHA-256',new TextE
   catch(e){let x=5381;for(const c of s)x=(x*33^c.charCodeAt(0))>>>0;return'f'+x}}
 const pinHash=(uid,pin)=>sha('hisaab|'+uid+'|'+pin);
 function loginAs(u){ME={...u};try{localStorage.setItem('hs_me',u.id)}catch(_){}V.tab=null;schedule()}
-function logout(silent){ME=null;try{localStorage.removeItem('hs_me')}catch(_){}if(!silent)schedule()}
+function logout(silent){if(window.__logout){window.__logout();return}ME=null;try{localStorage.removeItem('hs_me')}catch(_){}if(!silent)schedule()}
 function loginView(){
   const users=Object.values(S.users).filter(u=>u.active!==false).sort((a,b)=>a.name.localeCompare(b.name));
+  if(window.__me&&window.__me.role!=='admin')return h('div',{class:'login card'},h('h2',null,'खातं तयार नाही'),h('p',{class:'muted'},'तुमचं खातं ॲपमध्ये अजून जोडलेलं नाही किंवा बंद आहे. ॲडमिनला सांगा.'),h('button',{class:'btn ghost',onclick:()=>logout()},'बाहेर पडा'));
   if(!users.length){
     if(!S.ownerFlag)return h('div',{class:'login card'},h('h2',null,'सुरुवात बाकी आहे'),h('p',{class:'muted'},'ॲप अजून सुरू झालेलं नाही. ॲपचे मालक पहिल्यांदा उघडून मुख्य ॲडमिन तयार करतील.'));
     F.setup=F.setup||{name:'',pin:''};
@@ -353,6 +359,7 @@ function loginView(){
         const id=newId('users');const ok=await wr('users',id,{name:n,role:'main',active:true,pin:await pinHash(id,p)},'खाते तयार');
         if(ok){S.users[id]={id,name:n,role:'main',active:true};loginAs(S.users[id])}}},'तयार करा'));
   }
+  if(window.__me)return h('div',{class:'login card'},h('h2',null,'मुख्य ॲडमिन सापडला नाही'),h('p',{class:'muted'},'«👥 खाती / Staff» मधून एक «मुख्य ॲडमिन» भूमिकेचं खातं बनवा.'),h('button',{class:'btn ghost',onclick:()=>logout()},'बाहेर पडा'));
   F.login=F.login||{uid:null,pin:''};
   const sel=F.login.uid&&S.users[F.login.uid];
   if(!sel)return h('div',{class:'login'},h('h2',null,'कोण आहे?'),h('div',{class:'who'},users.map(u=>h('button',{class:'btn',onclick:()=>{F.login={uid:u.id,pin:''};schedule()}},u.name,h('span',{class:'pill mute',style:'margin-left:auto'},ROLE[u.role])))),
@@ -535,11 +542,11 @@ function shopSelect(cur,onPick){
 function openImport(){
   const st={res:null,busy:false,name:''};
   openSheet('व्यापार सेल रिपोर्ट अपलोड',(body,foot,draw)=>{
-    body.append(h('p',{class:'muted small'},'Sale Report आणि Sale Items या दोन्ही शीट असलेली .xls किंवा .xlsx फाईल निवडा. क्रेडिट नोट असलेल्या ओळी वगळल्या जातात.'),
+    body.append(h('p',{class:'muted small'},'Sale Report आणि Sale Items (किंवा Item Details) या दोन्ही शीट असलेली .xls किंवा .xlsx फाईल निवडा. क्रेडिट नोट असलेल्या ओळी वगळल्या जातात.'),
       h('input',{type:'file',id:'imp_f',accept:'.xls,.xlsx',onchange:async e=>{const f=e.target.files[0];if(!f)return;st.busy=true;st.name=f.name;draw();
         try{await loadXL();const wb=XL.read(await f.arrayBuffer(),{type:'array'});
           const names=wb.SheetNames;const pick=re=>names.find(n=>re.test(n));
-          const rn=pick(/sale\s*report/i)||names[0],inn=pick(/sale\s*items?/i)||names[1];
+          const rn=pick(/sale\s*report/i)||names[0],inn=pick(/sale\s*items?|item\s*details?/i)||names[1];
           const rows=n=>n?XL.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:null}):null;
           st.res=parseSale(rows(rn),rows(inn));st.err=null}
         catch(err){st.res=null;st.err=err.message||'फाईल वाचता आली नाही'}
@@ -599,10 +606,12 @@ function billCard(b){
     bk.length?h('div',{class:'pill warn',style:'align-self:flex-start'},'सेल्समनची एक्सपायरी: '+bk.reduce((a,e)=>a+e.lines.length,0)+' ओळी'):'',
     cl?h('div',{class:'pill',style:'align-self:flex-start'},'एक्सपायरी घेतली '+inr(cl.total)+(cl.flag?' · जास्त':'')):'',
     b.outcome==='cancelled'?h('div',{class:'small muted'},'कारण: '+(b.reason||'')):'',
+    b.remark?h('div',{class:'pill',style:'align-self:flex-start;white-space:normal;border:1px solid var(--line)'},'📝 '+b.remark):'',
     h('div',{class:'acts'},
       done?h('button',{class:'btn',onclick:async()=>{await wr('bills',b.id,{outcome:null,reason:null,returned:null},'स्थिती बदलली')}},'बदला'):[
         h('button',{class:'btn good',onclick:async()=>{await wr('bills',b.id,{outcome:'delivered',doneAt:Date.now(),loc:await window.__loc()},'डिलिव्हर')}},'✓ डिलिव्हर'),
         h('button',{class:'btn bad',onclick:()=>cancelSheet(b)},'✕ कॅन्सल')],
+      h('button',{class:'btn'+(b.remark?' primary':''),id:'rm_'+b.id,onclick:()=>remarkSheet(b)},'📝 शेरा'),
       h('button',{class:'btn',onclick:()=>expSheet(b)},'एक्सपायरी'),
       h('button',{class:'btn'+(b.signed?' primary':''),onclick:()=>signSheet(b)},b.signed?'✓ सही बिल':'सही बिल')));
 }
@@ -614,6 +623,16 @@ function pickShop(b){
     body.append(h('p',{class:'muted small'},'बिलावरचं नाव: '+b.party),
       h('div',{class:'who'},(near.length?near:shops).sort((a,c)=>a.name.localeCompare(c.name)).slice(0,40).map(s=>h('button',{class:'btn',onclick:async()=>{await wr('bills',b.id,{shopId:s.id},'दुकान निवडले');closeSheet();schedule()}},shopLabel(s)))),
       !near.length?h('div',{class:'small muted'},'जवळचं नाव सापडलं नाही, सगळी दुकानं दाखवली आहेत.'):'');
+  });
+}
+const REMARKS=['दुकानदार भेटला नाही','पैसे उद्या देणार','उधार ठेवलं','माल कमी आला','माल खराब','दुकान बंद होतं'];
+function remarkSheet(b){
+  const st={t:(S.bills[b.id]||b).remark||''};
+  openSheet('शेरा: '+b.party,(body,foot,draw)=>{
+    body.append(h('div',{class:'chips'},REMARKS.map(r=>h('button',{class:'chip','aria-pressed':String(st.t===r),onclick:()=>{st.t=r;draw()}},r))),
+      h('label',{class:'f'},'शेरा (स्वतः लिहा किंवा वरून निवडा)',h('textarea',{id:'rm_t',rows:3,maxlength:300,oninput:e=>st.t=e.target.value},st.t)));
+    foot.append(h('button',{class:'btn',onclick:closeSheet},'रद्द'),h('button',{class:'btn primary',id:'rm_s',onclick:async function(){this.disabled=true;
+      const ok=await wr('bills',b.id,{remark:st.t.trim(),remarkAt:Date.now()},'शेरा सेव्ह');if(ok!==false){closeSheet();schedule()}else this.disabled=false}},'सेव्ह करा'));
   });
 }
 const REASONS=['दुकान बंद','दुकानदाराला माल नको','ऑर्डर कॅन्सल','पैसे नाहीत','इतर'];
@@ -828,8 +847,8 @@ function listsView(){
 }
 function usersList(){
   const us=Object.values(S.users).sort((a,b)=>a.name.localeCompare(b.name));
-  return h('div',{class:'card'},h('div',{class:'row sb'},h('h3',null,'वापरकर्ते ('+us.length+')'),h('button',{class:'btn primary sm',onclick:()=>userSheet()},'+ नवा वापरकर्ता')),
-    h('table',null,h('tbody',null,us.map(u=>h('tr',{class:'clk',onclick:()=>userSheet(u)},h('td',null,u.name),h('td',null,ROLE[u.role]),h('td',null,u.active===false?h('span',{class:'pill mute'},'बंद'):h('span',{class:'pill good'},'चालू')))))));
+  return h('div',{class:'card'},h('div',{class:'row sb'},h('h3',null,'वापरकर्ते ('+us.length+')'),window.__openAccts?h('button',{class:'btn primary sm',onclick:window.__openAccts},'👥 खाती / Staff'):h('button',{class:'btn primary sm',onclick:()=>userSheet()},'+ नवा वापरकर्ता')),
+    h('table',null,h('tbody',null,us.map(u=>h('tr',{class:'clk',onclick:window.__openAccts?null:()=>userSheet(u)},h('td',null,u.name),h('td',null,ROLE[u.role]),h('td',null,u.active===false?h('span',{class:'pill mute'},'बंद'):h('span',{class:'pill good'},'चालू')))))));
 }
 function userSheet(u){
   const st={name:u?u.name:'',role:u?u.role:'delivery',pin:'',active:u?u.active!==false:true};
