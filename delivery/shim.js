@@ -16,9 +16,17 @@ setInterval(idleCheck,10000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)idleCheck()});
 window.__idleCheck=idleCheck;
 var clone=function(o){return o==null?o:JSON.parse(JSON.stringify(o))};
+function diag(t){var tt=(/<title>([^<]*)/i.exec(t)||[])[1]||'',low=String(t).toLowerCase(),
+  plain=String(t).replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,140);
+  var m;
+  if(/accounts\.google\.com|servicelogin|sign in|signin/.test(low))m='Apps Script ने Google साइन-इन मागितलं. Apps Script मध्ये Deploy → Manage deployments → ✏️ → Who has access = Anyone करा, New version द्या.';
+  else if(/unable to open|does not exist|cannot be found|not found|404/.test(low))m='ॲपची Apps Script लिंक (config.js) चुकीची आहे. Deploy → Manage deployments मधली Web app URL config.js मध्ये टाका.';
+  else if(/quota|too many times|exceeded|rate limit|limit exceeded/.test(low))m='Google ची मर्यादा संपली (खूप विनंत्या). उघडे जास्तीचे टॅब बंद करा आणि थोड्या वेळाने प्रयत्न करा.';
+  else m='Apps Script ने ॲपऐवजी वेब पान दिलं.';
+  return m+' ['+(tt||plain)+']'}
 async function raw(body){
   var r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
-  var j=await r.json();
+  var tx=await r.text(),j;try{j=JSON.parse(tx)}catch(_){throw new Error(diag(tx))}
   if(!j.ok){var e=new Error(j.error||'error');e.code=j.code||'error';if(e.code==='auth'&&SES){lss(KEY,null);location.reload()}throw e}
   return j;
 }
@@ -29,7 +37,7 @@ function el(t,a,c){var e=document.createElement(t);for(var k in(a||{}))k==='styl
 function showLogin(done){
   var isD=false;
   var err=el('div',{style:'color:#b3261e;font-size:13px;min-height:18px;margin:6px 0'});
-  var f1=el('input',{id:'wl_a',name:'username',type:'text',autocomplete:'username',autocapitalize:'off',autocorrect:'off',spellcheck:'false',inputmode:isD?'text':'tel',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
+  var f1=el('input',{id:'wl_a',name:'username',type:'text',autocomplete:'username',autocapitalize:'off',autocorrect:'off',spellcheck:'false',inputmode:'text',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
   var f2=isD?null:el('input',{id:'wl_b',name:'password',type:'password',autocomplete:'current-password',placeholder:'PIN / पासवर्ड',style:inp()});
   var btn=el('button',{id:'wl_go',type:'submit',style:'width:100%;padding:13px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700;margin-top:6px',onclick:function(ev){ev.preventDefault();go()}},'आत जा / Enter');
   function inp(){return 'width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border:1px solid #bbb;border-radius:10px;font-size:16px'}
