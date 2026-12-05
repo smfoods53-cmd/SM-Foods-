@@ -37,7 +37,7 @@ function el(t,a,c){var e=document.createElement(t);for(var k in(a||{}))k==='styl
 function showLogin(done){
   var isD=false;
   var err=el('div',{style:'color:#b3261e;font-size:13px;min-height:18px;margin:6px 0'});
-  var f1=el('input',{id:'wl_a',name:'username',type:'text',autocomplete:'username',autocapitalize:'off',autocorrect:'off',spellcheck:'false',inputmode:isD?'text':'tel',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
+  var f1=el('input',{id:'wl_a',name:'username',type:'text',autocomplete:'username',autocapitalize:'off',autocorrect:'off',spellcheck:'false',inputmode:'text',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
   var f2=isD?null:el('input',{id:'wl_b',name:'password',type:'password',autocomplete:'current-password',placeholder:'PIN / पासवर्ड',style:inp()});
   var btn=el('button',{id:'wl_go',type:'submit',style:'width:100%;padding:13px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700;margin-top:6px',onclick:function(ev){ev.preventDefault();go()}},'आत जा / Enter');
   function inp(){return 'width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border:1px solid #bbb;border-radius:10px;font-size:16px'}
