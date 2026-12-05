@@ -1,13 +1,32 @@
-<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><script>window.WEB_CFG={api:"__API__",app:"attendance"};</script><script>/* SM Foods web shim: Claude artifact 'claude.use(...)' APIs → Google Apps Script backend */
+<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><script>window.WEB_CFG={api:"https://script.google.com/macros/s/AKfycbx9a9UIPR6EbRCRQbSMieMLMQcdui0XK6wCrVQfE_3xhGrSkdsZzORUtNr9zxnz5L0C/exec",app:"attendance"};</script><script>/* SM Foods web shim: Claude artifact 'claude.use(...)' APIs → Google Apps Script backend */
 (function(){
 var CFG=window.WEB_CFG||{},API=CFG.api,APP=CFG.app,KEY='web_ses_'+APP;
 var ls=function(k){try{return localStorage.getItem(k)}catch(e){return null}},lss=function(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 var SES=null;try{SES=JSON.parse(ls(KEY)||'null')}catch(e){}
 if(SES&&SES.exp<Date.now())SES=null;
+/* auto logout when idle: admin 20 min, everyone else 5 min */
+var ACT='web_act_'+APP,lastT=0;
+function touch(force){var n=Date.now();if(force||n-lastT>4000){lastT=n;lss(ACT,String(n))}}
+function idleMs(){return (SES&&SES.role==='admin'?20:5)*60000}
+function idleCheck(){if(!SES)return false;var a=+ls(ACT)||0;if(!a){touch(true);return false}
+  if(Date.now()-a>idleMs()){lss(KEY,null);lss('web_c2_'+APP+'_'+SES.uid,null);lss(ACT,null);location.reload();return true}return false}
+if(SES)idleCheck();
+['pointerdown','keydown','touchstart','scroll','click'].forEach(function(t){addEventListener(t,function(){if(SES)touch()},{passive:true,capture:true})});
+setInterval(idleCheck,10000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)idleCheck()});
+window.__idleCheck=idleCheck;
 var clone=function(o){return o==null?o:JSON.parse(JSON.stringify(o))};
+function diag(t){var tt=(/<title>([^<]*)/i.exec(t)||[])[1]||'',low=String(t).toLowerCase(),
+  plain=String(t).replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,140);
+  var m;
+  if(/accounts\.google\.com|servicelogin|sign in|signin/.test(low))m='Apps Script ने Google साइन-इन मागितलं. Apps Script मध्ये Deploy → Manage deployments → ✏️ → Who has access = Anyone करा, New version द्या.';
+  else if(/unable to open|does not exist|cannot be found|not found|404/.test(low))m='ॲपची Apps Script लिंक (config.js) चुकीची आहे. Deploy → Manage deployments मधली Web app URL config.js मध्ये टाका.';
+  else if(/quota|too many times|exceeded|rate limit|limit exceeded/.test(low))m='Google ची मर्यादा संपली (खूप विनंत्या). उघडे जास्तीचे टॅब बंद करा आणि थोड्या वेळाने प्रयत्न करा.';
+  else m='Apps Script ने ॲपऐवजी वेब पान दिलं.';
+  return m+' ['+(tt||plain)+']'}
 async function raw(body){
   var r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
-  var j=await r.json();
+  var tx=await r.text(),j;try{j=JSON.parse(tx)}catch(_){throw new Error(diag(tx))}
   if(!j.ok){var e=new Error(j.error||'error');e.code=j.code||'error';if(e.code==='auth'&&SES){lss(KEY,null);location.reload()}throw e}
   return j;
 }
@@ -18,17 +37,19 @@ function el(t,a,c){var e=document.createElement(t);for(var k in(a||{}))k==='styl
 function showLogin(done){
   var isD=false;
   var err=el('div',{style:'color:#b3261e;font-size:13px;min-height:18px;margin:6px 0'});
-  var f1=el('input',{id:'wl_a',autocomplete:'username',inputmode:isD?'text':'tel',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
-  var f2=isD?null:el('input',{id:'wl_b',type:'password',autocomplete:'current-password',placeholder:'PIN / पासवर्ड',style:inp()});
-  var btn=el('button',{id:'wl_go',style:'width:100%;padding:13px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700;margin-top:6px',onclick:go},'आत जा / Enter');
+  var f1=el('input',{id:'wl_a',name:'username',type:'text',autocomplete:'username',autocapitalize:'off',autocorrect:'off',spellcheck:'false',inputmode:'text',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
+  var f2=isD?null:el('input',{id:'wl_b',name:'password',type:'password',autocomplete:'current-password',placeholder:'PIN / पासवर्ड',style:inp()});
+  var btn=el('button',{id:'wl_go',type:'submit',style:'width:100%;padding:13px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700;margin-top:6px',onclick:function(ev){ev.preventDefault();go()}},'आत जा / Enter');
   function inp(){return 'width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border:1px solid #bbb;border-radius:10px;font-size:16px'}
   async function go(){btn.disabled=true;err.textContent='';
     try{var j=await raw(isD?{op:'login',key:f1.value.trim()}:{op:'login',phone:f1.value.trim(),pin:f2.value});
-      SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));ov.remove();done()}
+      SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));touch(true);
+      try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store&&f2){var pr=navigator.credentials.store(new PasswordCredential({id:f1.value.trim(),password:f2.value,name:j.name||f1.value.trim()}));if(pr&&pr.catch)pr.catch(function(){})}}catch(_){}
+      ov.remove();done()}
     catch(e){err.textContent=e.message||'Error';btn.disabled=false}}
   var ov=el('div',{style:'position:fixed;inset:0;z-index:99999;background:#f4f7f5;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif'},
     el('div',{style:'background:#fff;border-radius:16px;padding:22px;width:100%;max-width:360px;box-shadow:0 6px 24px rgba(0,0,0,.12)'},
-      [el('h2',{style:'margin:0 0 4px;color:#0b6e4f'},'SM Foods'),el('div',{style:'color:#555;font-size:14px'},isD?'डिलिव्हरी ॲप – लॉगिन / Login':'हजेरी ॲप – लॉगिन / Login'),f1,f2||'',err,btn]));
+      [el('h2',{style:'margin:0 0 4px;color:#0b6e4f'},'SM Foods'),el('div',{style:'color:#555;font-size:14px'},isD?'डिलिव्हरी ॲप – लॉगिन / Login':'हजेरी ॲप – लॉगिन / Login'),el('form',{id:'wl_form',autocomplete:'on',onsubmit:function(ev){ev.preventDefault();go()}},[f1,f2||'',err,btn])]));
   (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);f1.focus()});
   ov.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
 }
