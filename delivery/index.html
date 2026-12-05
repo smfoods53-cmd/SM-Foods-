@@ -31,6 +31,7 @@ async function raw(body){
   return j;
 }
 var api=function(op,b){return raw(Object.assign({op:op,tok:SES&&SES.tok},b||{}))};
+window.__api=api;
 
 /* ---------- login ---------- */
 function el(t,a,c){var e=document.createElement(t);for(var k in(a||{}))k==='style'?e.style.cssText=a[k]:(k.slice(0,2)==='on'?e[k]=a[k]:e.setAttribute(k,a[k]));[].concat(c||[]).forEach(function(x){e.append(x)});return e}
@@ -105,17 +106,17 @@ async function smartTick(){if(!SES||pinging||ticking)return;pinging=true;
 setInterval(function(){if(!document.hidden)smartTick()},6000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)smartTick()});
 addEventListener('online',tick);
-async function write(op,path,data){
+async function write(op,path,data,extra){
   var pc=cols[parent(path)],id=path.split('/').pop(),prev=pc&&pc.docs[id];
   if(pc){var nv=op==='delete'?null:op==='set'?clone(data):Object.assign({},prev&&prev.data||{},clone(data));pc.docs[id]={data:nv,upd:Date.now(),pending:true};fire(parent(path))}
-  try{var j=await api(op,{path:path,data:data});
+  try{var j=await api(op,Object.assign({path:path,data:data},extra||{}));
     if(pc){pc.docs[id]={data:j.data,upd:j.upd};fire(parent(path))}docCache[path]={exists:!!j.data,data:j.data};saveSoon();
     (docSubs[path]||[]).forEach(function(s){s.sig=JSON.stringify(j.data);s.got=true;s.next({id:id,exists:!!j.data,data:function(){return clone(j.data)}})});
   }catch(e){if(pc){pc.docs[id]=prev||{data:null,upd:0};fire(parent(path))}throw e}
 }
 function docRef(path){var id=path.split('/').pop();return{id:id,path:path,
   get:async function(){var j=await api('get',{path:path});return{id:id,exists:!!j.exists,data:function(){return clone(j.data)}}},
-  set:function(v){return write('set',path,v)},update:function(v){return write('update',path,v)},delete:function(){return write('delete',path)},
+  set:function(v){return write('set',path,v)},update:function(v){return write('update',path,v)},delete:function(x){return write('delete',path,undefined,x)},
   onSnapshot:function(next,err){var s={next:next,err:err};(docSubs[path]=docSubs[path]||[]).push(s);var dc=docCache[path];if(dc){s.got=true;s.sig=JSON.stringify(dc.data);setTimeout(function(){next({id:id,exists:dc.exists,data:function(){return clone(dc.data)}})},0)}setTimeout(tick,0);return function(){docSubs[path]=docSubs[path].filter(function(x){return x!==s})}}}}
 function query(path,fl){return{
   where:function(f,op,v){return query(path,fl.concat([[f,op,v]]))},
@@ -669,8 +670,27 @@ function billsView(){
         h('td',null,pillOut(b)))))),
       list.length>200?h('div',{class:'small muted',style:'padding:8px'},'पहिली २०० बिलं दाखवली आहेत. शोध वापरा.'):''))
     :h('div',{class:'card empty'},all.length?'या निकषाला बिलं नाहीत.':'अजून बिलं नाहीत. वर "व्यापार Excel अपलोड" दाबा.'),
-    V.sel.size?h('div',{class:'bar'},h('b',null,V.sel.size+' निवडली'),h('button',{class:'btn primary',onclick:openAssign},'डिलिव्हरीवाला नेमा'),h('button',{class:'btn ghost',onclick:()=>{V.sel.clear();schedule()}},'निवड काढा')):'');
+    V.sel.size?h('div',{class:'bar'},h('b',null,V.sel.size+' निवडली'),h('button',{class:'btn primary',onclick:openAssign},'डिलिव्हरीवाला नेमा'),delBtn('🗑 काढा',[...V.sel],'bulk_del'),h('button',{class:'btn ghost',onclick:()=>{V.sel.clear();schedule()}},'निवड काढा')):'');
 }
+async function delBills(ids,pin){let n=0,err='';for(const id of ids){try{await db.doc('bills/'+id).delete({pin});delete S.bills[id];V.sel.delete(id);n++}catch(e){err=(e&&e.message)||'error';if(e&&(e.code==='bad_pin'||e.code==='locked'))break}}
+  return{n,err}}
+function delSheet(ids){
+  const st={pin:'',err:'',busy:false};
+  openSheet('🗑 '+ids.length+' बिलं काढायची?',(body,foot,draw)=>{
+    body.append(h('p',null,'काढलेली बिलं परत मिळत नाहीत. खात्री असेल तरच पुढे जा.'),
+      h('label',{class:'f'},'ॲडमिन PIN (ज्याने तुम्ही admin म्हणून लॉगिन करता)',h('input',{id:'dl_pin',type:'password',autocomplete:'off',inputmode:'text',value:st.pin,oninput:e=>st.pin=e.target.value})),
+      st.err?h('div',{style:'color:var(--bad)',id:'dl_err'},st.err):'');
+    foot.append(h('button',{class:'btn',onclick:closeSheet},'रद्द'),h('button',{class:'btn bad',id:'dl_go',disabled:st.busy,onclick:async function(){
+      if(!st.pin){st.err='PIN टाका';draw();return}
+      st.busy=true;this.disabled=true;
+      try{await window.__api('pin.check',{pin:st.pin})}catch(e){st.busy=false;st.err=(e&&e.message)||'PIN तपासता आला नाही';st.pin='';draw();return}
+      const r=await delBills(ids,st.pin);
+      if(r.n===ids.length){closeSheet();toast(r.n+' बिलं काढली');schedule();return}
+      if(r.n){toast(r.n+' काढली, बाकी राहिली',true);schedule()}
+      st.busy=false;st.err=r.err||'काढता आलं नाही';st.pin='';draw()}},'🗑 काढा'));
+  });
+}
+function delBtn(label,ids,id){return h('button',{class:'btn bad',id,onclick:()=>delSheet(ids)},label)}
 function openAssign(){
   const ds=deliverers();if(!ds.length){toast('आधी "याद्या" मध्ये डिलिव्हरीवाला जोडा',true);return}
   const st={uid:ds[0].id,date:today()};
@@ -696,7 +716,7 @@ function billSheet(id){
       h('h3',null,'प्रोडक्ट'),
       h('div',{class:'tblw'},h('table',null,h('thead',null,h('tr',null,['प्रोडक्ट','नग','रेट','रक्कम'].map((x,i)=>h('th',{class:i?'r':''},x)))),h('tbody',null,b.items.map(x=>h('tr',null,h('td',null,x.name),h('td',{class:'r'},x.qty+' '+x.unit),h('td',{class:'r'},x.rate),h('td',{class:'r'},inr(x.amount))))))),
       b.hist&&b.hist.length?h('div',{class:'small muted'},'बदल: '+b.hist.slice(-4).map(x=>x.w+' ('+x.by+')').join(' → ')):'');
-    foot.append(b.outcome?h('button',{class:'btn',onclick:async()=>{await wr('bills',id,{outcome:null,reason:null,returned:null,signed:false},'स्थिती रिसेट');draw()}},'स्थिती रिसेट करा'):'');
+    foot.append(isAdm()?delBtn('🗑 हे बिल काढा',[id],'one_del'):'',b.outcome?h('button',{class:'btn',onclick:async()=>{await wr('bills',id,{outcome:null,reason:null,returned:null,signed:false},'स्थिती रिसेट');draw()}},'स्थिती रिसेट करा'):'');
   });
 }
 function shopSelect(cur,onPick){
