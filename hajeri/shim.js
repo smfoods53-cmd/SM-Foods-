@@ -4,6 +4,17 @@ var CFG=window.WEB_CFG||{},API=CFG.api,APP=CFG.app,KEY='web_ses_'+APP;
 var ls=function(k){try{return localStorage.getItem(k)}catch(e){return null}},lss=function(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 var SES=null;try{SES=JSON.parse(ls(KEY)||'null')}catch(e){}
 if(SES&&SES.exp<Date.now())SES=null;
+/* auto logout when idle: admin 20 min, everyone else 5 min */
+var ACT='web_act_'+APP,lastT=0;
+function touch(force){var n=Date.now();if(force||n-lastT>4000){lastT=n;lss(ACT,String(n))}}
+function idleMs(){return (SES&&SES.role==='admin'?20:5)*60000}
+function idleCheck(){if(!SES)return false;var a=+ls(ACT)||0;if(!a){touch(true);return false}
+  if(Date.now()-a>idleMs()){lss(KEY,null);lss('web_c2_'+APP+'_'+SES.uid,null);lss(ACT,null);location.reload();return true}return false}
+if(SES)idleCheck();
+['pointerdown','keydown','touchstart','scroll','click'].forEach(function(t){addEventListener(t,function(){if(SES)touch()},{passive:true,capture:true})});
+setInterval(idleCheck,10000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)idleCheck()});
+window.__idleCheck=idleCheck;
 var clone=function(o){return o==null?o:JSON.parse(JSON.stringify(o))};
 async function raw(body){
   var r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
@@ -16,23 +27,25 @@ var api=function(op,b){return raw(Object.assign({op:op,tok:SES&&SES.tok},b||{}))
 /* ---------- login ---------- */
 function el(t,a,c){var e=document.createElement(t);for(var k in(a||{}))k==='style'?e.style.cssText=a[k]:(k.slice(0,2)==='on'?e[k]=a[k]:e.setAttribute(k,a[k]));[].concat(c||[]).forEach(function(x){e.append(x)});return e}
 function showLogin(done){
-  var isD=APP==='delivery';
+  var isD=false;
   var err=el('div',{style:'color:#b3261e;font-size:13px;min-height:18px;margin:6px 0'});
-  var f1=el('input',{id:'wl_a',autocomplete:'username',inputmode:isD?'text':'tel',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
-  var f2=isD?null:el('input',{id:'wl_b',type:'password',autocomplete:'current-password',placeholder:'PIN / पासवर्ड',style:inp()});
-  var btn=el('button',{id:'wl_go',style:'width:100%;padding:13px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700;margin-top:6px',onclick:go},'आत जा / Enter');
+  var f1=el('input',{id:'wl_a',name:'username',type:'text',autocomplete:'username',autocapitalize:'off',autocorrect:'off',spellcheck:'false',inputmode:isD?'text':'tel',placeholder:isD?'टीम कोड / Team code':'मोबाइल नंबर / Mobile (ॲडमिन: admin)',style:inp()});
+  var f2=isD?null:el('input',{id:'wl_b',name:'password',type:'password',autocomplete:'current-password',placeholder:'PIN / पासवर्ड',style:inp()});
+  var btn=el('button',{id:'wl_go',type:'submit',style:'width:100%;padding:13px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700;margin-top:6px',onclick:function(ev){ev.preventDefault();go()}},'आत जा / Enter');
   function inp(){return 'width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border:1px solid #bbb;border-radius:10px;font-size:16px'}
   async function go(){btn.disabled=true;err.textContent='';
     try{var j=await raw(isD?{op:'login',key:f1.value.trim()}:{op:'login',phone:f1.value.trim(),pin:f2.value});
-      SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));ov.remove();done()}
+      SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));touch(true);
+      try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store&&f2){var pr=navigator.credentials.store(new PasswordCredential({id:f1.value.trim(),password:f2.value,name:j.name||f1.value.trim()}));if(pr&&pr.catch)pr.catch(function(){})}}catch(_){}
+      ov.remove();done()}
     catch(e){err.textContent=e.message||'Error';btn.disabled=false}}
   var ov=el('div',{style:'position:fixed;inset:0;z-index:99999;background:#f4f7f5;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif'},
     el('div',{style:'background:#fff;border-radius:16px;padding:22px;width:100%;max-width:360px;box-shadow:0 6px 24px rgba(0,0,0,.12)'},
-      [el('h2',{style:'margin:0 0 4px;color:#0b6e4f'},'SM Foods'),el('div',{style:'color:#555;font-size:14px'},isD?'डिलिव्हरी ॲप – लॉगिन / Login':'हजेरी ॲप – लॉगिन / Login'),f1,f2||'',err,btn]));
+      [el('h2',{style:'margin:0 0 4px;color:#0b6e4f'},'SM Foods'),el('div',{style:'color:#555;font-size:14px'},isD?'डिलिव्हरी ॲप – लॉगिन / Login':'हजेरी ॲप – लॉगिन / Login'),el('form',{id:'wl_form',autocomplete:'on',onsubmit:function(ev){ev.preventDefault();go()}},[f1,f2||'',err,btn])]));
   (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);f1.focus()});
   ov.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
 }
-var ready=new Promise(function(res){SES?res():showLogin(res)}).then(function(){restore()});
+var ready=new Promise(function(res){SES?res():showLogin(res)}).then(function(){restore();window.__me={uid:SES.uid,role:SES.role,name:SES.name};window.__logout=function(){lss(KEY,null);lss(CK(),null);location.reload()}});
 
 /* ---------- db ---------- */
 var cols={},docSubs={},parent=function(p){return p.split('/').slice(0,-1).join('/')};
@@ -113,28 +126,31 @@ window.__loc=function(){return new Promise(function(res){try{if(!navigator.geolo
 ready.then(function(){
   var bar=el('div',{id:'wbar',style:'position:fixed;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:9000;display:flex;gap:6px;font:12px system-ui,sans-serif'});
   function pill(t,f,id){return el('button',{id:id||'',style:'padding:5px 9px;border:1px solid #0b6e4f55;border-radius:99px;background:#fffd;color:#0b6e4f;font-size:12px',onclick:f},t)}
-  if(APP==='attendance'&&SES.role==='admin')bar.append(pill('👥 कर्मचारी / Staff',openAccts,'w_staff'));
+  if(SES.role==='admin')bar.append(pill('👥 '+(APP==='delivery'?'खाती / Staff':'कर्मचारी / Staff'),openAccts,'w_staff'));
+  window.__openAccts=openAccts;
   if(APP==='attendance')bar.append(pill('⎋ बाहेर / Logout',function(){lss(KEY,null);lss(CK(),null);location.reload()},'w_out'));
-  (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){var host=APP==='attendance'?document.querySelector('.top'):null;if(host){bar.style.cssText='display:flex;gap:6px;font:12px system-ui,sans-serif;flex-wrap:wrap';host.append(bar)}else document.body.append(bar)});
+  (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){var host=APP==='attendance'?document.querySelector('.top'):(APP==='delivery'&&bar.children.length?document.querySelector('.top-in'):null);if(host){bar.style.cssText='display:flex;gap:6px;font:12px system-ui,sans-serif;flex-wrap:wrap';host.append(bar)}else document.body.append(bar)});
 });
 async function openAccts(){
   var ov=el('div',{style:'position:fixed;inset:0;z-index:99998;background:#0007;display:flex;align-items:flex-end;justify-content:center'});
   var box=el('div',{style:'background:#fff;color:#111;width:100%;max-width:480px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px;font:14px system-ui,sans-serif'});
   ov.append(box);ov.onclick=function(e){if(e.target===ov)ov.remove()};document.body.append(ov);
-  var list=[];
-  async function load(){try{list=(await api('acct.list')).list}catch(e){box.textContent=e.message;return}draw()}
+  var list=[],unl=[],D=APP==='delivery',RL={main:'मुख्य ॲडमिन',sub:'सब ॲडमिन',delivery:'डिलिव्हरीवाला',sales:'सेल्समन',viewer:'फक्त पाहणारा'};
+  async function load(){try{var r=await api('acct.list');list=r.list;unl=r.users||[]}catch(e){box.textContent=e.message;return}draw()}
   function draw(){
     box.replaceChildren(el('h3',{style:'margin:0 0 8px'},'कर्मचारी खाती / Staff accounts'));
     list.forEach(function(a){var pin=el('input',{placeholder:'नवा PIN',inputmode:'numeric',style:'width:90px;padding:6px;border:1px solid #bbb;border-radius:8px'});
       box.append(el('div',{style:'display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #eee'},[
-        el('div',{style:'flex:1;min-width:140px'},[el('b',{},a.name),el('div',{style:'color:#666;font-size:12px'},a.phone+(a.active?'':' · बंद / off'))]),pin,
-        el('button',{style:'padding:6px 9px',onclick:async function(){if(!pin.value)return;try{list=(await api('acct.save',{uid:a.uid,name:a.name,phone:a.phone,pin:pin.value,active:a.active})).list;draw()}catch(e){alert(e.message)}}},'PIN बदला'),
-        el('button',{style:'padding:6px 9px',onclick:async function(){try{list=(await api('acct.save',{uid:a.uid,name:a.name,phone:a.phone,active:!a.active})).list;draw()}catch(e){alert(e.message)}}},a.active?'बंद करा':'चालू करा')]))});
+        el('div',{style:'flex:1;min-width:140px'},[el('b',{},a.name),el('div',{style:'color:#666;font-size:12px'},a.phone+(D?' · '+(RL[a.role]||a.role):'')+(a.active?'':' · बंद / off'))]),pin,
+        el('button',{style:'padding:6px 9px',onclick:async function(){if(!pin.value)return;try{list=(await api('acct.save',{uid:a.uid,name:a.name,phone:a.phone,pin:pin.value,active:a.active,role:a.role})).list;draw()}catch(e){alert(e.message)}}},'PIN बदला'),
+        el('button',{style:'padding:6px 9px',onclick:async function(){try{list=(await api('acct.save',{uid:a.uid,name:a.name,phone:a.phone,active:!a.active,role:a.role})).list;draw()}catch(e){alert(e.message)}}},a.active?'बंद करा':'चालू करा')]))});
     var n=el('input',{id:'ac_n',placeholder:'नाव / Name',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'}),
         p=el('input',{id:'ac_p',placeholder:'मोबाइल नंबर / Mobile',inputmode:'tel',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'}),
         k=el('input',{id:'ac_k',placeholder:'PIN (किमान ४ अंक)',inputmode:'numeric',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'});
-    box.append(el('h4',{style:'margin:14px 0 0'},'नवीन कर्मचारी / Add employee'),n,p,k,
-      el('button',{id:'ac_add',style:'width:100%;padding:12px;margin-top:10px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-weight:700',onclick:async function(){try{list=(await api('acct.save',{name:n.value,phone:p.value,pin:k.value})).list;draw()}catch(e){alert(e.message)}}},'जोडा / Add'),
+    var rs=D?el('select',{id:'ac_r',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px'},Object.keys(RL).map(function(x){var o=el('option',{value:x},RL[x]);if(x==='delivery')o.selected=true;return o})):null;
+    var ln=(D&&unl.length)?el('select',{id:'ac_l',style:'width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid #bbb;border-radius:8px',onchange:function(){var u=unl.filter(function(x){return x.id===ln.value})[0];if(u){n.value=u.name;if(rs)rs.value=u.role}}},[el('option',{value:''},'— जुना वापरकर्ता जोडायचा? (नाही / new) —')].concat(unl.map(function(x){return el('option',{value:x.id},x.name+' ('+(RL[x.role]||x.role)+')')}))):null;
+    box.append(el('h4',{style:'margin:14px 0 0'},D?'नवीन खातं / Add account':'नवीन कर्मचारी / Add employee'),ln||'',n,p,k,rs||'',
+      el('button',{id:'ac_add',style:'width:100%;padding:12px;margin-top:10px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-weight:700',onclick:async function(){try{list=(await api('acct.save',{name:n.value,phone:p.value,pin:k.value,role:rs?rs.value:undefined,link:ln&&ln.value?ln.value:undefined})).list;draw()}catch(e){alert(e.message)}}},'जोडा / Add'),
       el('button',{style:'width:100%;padding:10px;margin-top:8px;border:1px solid #ccc;border-radius:10px;background:#fff',onclick:function(){ov.remove()}},'बंद / Close'));
   }
   load();
