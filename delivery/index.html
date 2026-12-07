@@ -353,6 +353,7 @@ Object.assign(TR_EX,{'डिलिव्हरीवाले (एक किं�
 Object.assign(TR_EX,{'📦 एक्सपायरी आहे का?':'📦 Is there any expiry?','✓ हो, आहे':'✓ Yes, there is','✕ नाही':'✕ No','एक्सपायरी नाही: बिल पुढे जाईल.':'No expiry: the bill goes ahead.','📷 एक्सपायरी मालाचा फोटो (ऐच्छिक)':'📷 Photo of expiry goods (optional)','फोटोची सोय चालू नाही':'Photo option is not enabled','फोटो जोडत आहे…':'Adding photo…','बिल':'Bill','एक्सपायरी आहे का? हो किंवा नाही निवडा':'Is there expiry? Choose Yes or No','वसूल करायचे':'To collect'});
 Object.assign(TR_EX,{'अचूक लोकेशन नोंद झालेली दुकानं':'Outlets with accurate location captured','बाकी':'Left','डिलिव्हरीवाल्यांना दिसतं':'Visible to delivery staff','डिलिव्हरीवाल्यांना लपवलं':'Hidden from delivery staff','लोकेशन नोंद':'Locations captured','दुकानं':'outlets','📍 लोकेशन संख्या':'📍 Location count','किती दुकानांचं लोकेशन अचूक नोंदलं गेलं ती संख्या डिलिव्हरीवाल्यांच्या डॅशबोर्डवर दाखवायची का ते इथे ठरवा.':'Decide here whether delivery staff see the count of outlets with accurate location.','✕ डिलिव्हरीवाल्यांना लपवलं (चालू करा)':'✕ Hidden from delivery staff (tap to show)'});
 Object.assign(TR_EX,{'📦 डिलिव्हरीच्या वेळी एक्सपायरी प्रश्न':'📦 Expiry question at delivery','चालू केलं तर डिलिव्हरी नोंदवताना डिलिव्हरीवाल्यांना "एक्सपायरी आहे का?" हा प्रश्न दिसेल.':'If on, delivery staff see the "Is there expiry?" question when marking delivery.','✓ प्रश्न दिसतो (बंद करा)':'✓ Question shown (tap to hide)','✕ प्रश्न लपवलेला (चालू करा)':'✕ Question hidden (tap to show)'});
+Object.assign(TR_EX,{'✓ डिलिव्हरीवाल्यांना दिसतं (बंद करा)':'✓ Visible to delivery staff (tap to hide)','✕ डिलिव्हरीवाल्यांना लपवलं (चालू करा)':'✕ Hidden from delivery staff (tap to show)','किती दुकानांचं लोकेशन अचूक नोंदलं गेलं ती संख्या डिलिव्हरीवाल्यांच्या डॅशबोर्डवर दाखवायची का ते इथे ठरवा.':'Decide here whether delivery staff see the count of outlets with accurate location.'});
 Object.assign(TR_EX,{'क्रम':'Route #','रूट क्रमाने लावा':'Sort by route','✓ रूट क्रम':'✓ Route order'});
 Object.assign(TR_EX,{'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.':'You are a sub admin: you can view everything, upload the Vyapar file, assign bills to delivery boys and download Excel. You cannot change anything else.'});
 const TR_MAP=new Map(TR_SUB);
@@ -831,7 +832,8 @@ function shopSelect(cur,onPick,dis){
 /* ---- Vyapar/Tax-invoice PDF reader: text items [{s,x,y}] per page -> bills ---- */
 function parseInvoicePdf(pages){
   const out={bills:[],warn:[]};const byInv={};const order=[];
-  const pn=t=>{const m=String(t).replace(/[₹,\s]/g,'').match(/-?\d+(\.\d+)?/);return m?parseFloat(m[0]):NaN};
+  const pn=t=>{const m=String(t).replace(/,/g,'').match(/-?\d+(\.\d+)?/);return m?parseFloat(m[0]):NaN};
+  const isAmt=i=>/\d\.\d\d\s*$/.test(i.s.trim());
   const below=(its,lab,dx)=>{let best=null;its.forEach(i=>{if(i.y<lab.y-1&&i.y>lab.y-14&&Math.abs(i.x-lab.x)<=(dx||3)&&(!best||i.y>best.y))best=i});return best};
   pages.forEach((its,pi)=>{
     const L=(s)=>its.find(i=>i.s.trim()===s);
@@ -844,9 +846,9 @@ function parseInvoicePdf(pages){
     // totals
     const ro=L('Round off');
     if(ro){const tt=its.filter(i=>i.s.trim()==='Total'&&i.y<ro.y-1&&Math.abs(i.x-ro.x)<=3).sort((a,b)=>b.y-a.y)[0];
-      if(tt){const v=its.find(i=>Math.abs(i.y-tt.y)<2&&i.x>tt.x+20&&/₹/.test(i.s));if(v)B.total=pn(v.s)}}
-    const st=L('Sub Total');if(st){const v=its.find(i=>Math.abs(i.y-st.y)<2&&i.x>st.x+20&&/₹/.test(i.s));if(v)B.sub=pn(v.s)}
-    if(isNaN(B.total)&&!ro){const aw=L('Amounts');const tt=aw&&its.filter(i=>i.s.trim()==='Total'&&Math.abs(i.x-aw.x)<=3&&i.y<aw.y).sort((a,b)=>b.y-a.y)[0];if(tt){const v=its.find(i=>Math.abs(i.y-tt.y)<2&&i.x>tt.x+20&&/₹/.test(i.s));if(v)B.total=pn(v.s)}}
+      if(tt){const v=its.find(i=>Math.abs(i.y-tt.y)<2&&i.x>tt.x+20&&isAmt(i));if(v)B.total=pn(v.s)}}
+    const st=L('Sub Total');if(st){const v=its.find(i=>Math.abs(i.y-st.y)<2&&i.x>st.x+20&&isAmt(i));if(v)B.sub=pn(v.s)}
+    if(isNaN(B.total)&&!ro){const aw=L('Amounts');const tt=aw&&its.filter(i=>i.s.trim()==='Total'&&Math.abs(i.x-aw.x)<=3&&i.y<aw.y).sort((a,b)=>b.y-a.y)[0];if(tt){const v=its.find(i=>Math.abs(i.y-tt.y)<2&&i.x>tt.x+20&&isAmt(i));if(v)B.total=pn(v.s)}}
     // table rows
     const hd=its.find(i=>i.s.trim()==='#'&&i.x<35);if(!hd)return;
     const rows=its.filter(i=>/^\d+$/.test(i.s.trim())&&i.x<35&&i.y<hd.y-3).sort((a,b)=>b.y-a.y);
@@ -855,9 +857,9 @@ function parseInvoicePdf(pages){
       const name=mine.filter(i=>i.x>=38&&i.x<125).sort((a,b)=>b.y-a.y||a.x-b.x).map(i=>i.s.trim()).join(' ').replace(/\s+/g,' ').trim();
       const q=mine.find(i=>i.x>=200&&i.x<258&&/^[\d.,]+$/.test(i.s.trim()));
       const un=mine.find(i=>i.x>=258&&i.x<283&&/^[A-Za-z]+$/.test(i.s.trim()));
-      const am=mine.filter(i=>i.x>=358&&/₹/.test(i.s)).sort((a,b)=>b.x-a.x)[0];
+      const am=mine.filter(i=>i.x>=358&&isAmt(i)).sort((a,b)=>b.x-a.x)[0];
       const qty=q?pn(q.s):NaN,amount=am?pn(am.s):NaN;
-      if(!name||isNaN(qty)||isNaN(amount)){out.warn.push(inv+': ओळ '+r.s.trim()+' वाचता आली नाही');return}
+      if(!name||isNaN(qty)||isNaN(amount)){out.warn.push(inv+': ओळ '+r.s.trim()+' वाचता आली नाही ('+(name?'नाव ✓':'नाव ✗')+' '+(q?'नग ✓':'नग ✗')+' '+(am?'रक्कम ✓':'रक्कम ✗')+')');return}
       B.items.push({name,qty,unit:un?un.s.trim():'',rate:qty?Math.round(amount/qty*100)/100:0,amount})});
   });
   order.forEach(inv=>{const B=byInv[inv];
