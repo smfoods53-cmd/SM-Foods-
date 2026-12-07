@@ -230,6 +230,27 @@ h2{font-size:1.2rem}h3{font-size:1rem}
 .hero .two .v{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:8px 16px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-weight:600;cursor:pointer}
 .btn:hover{border-color:var(--accent)}
+/* --- light glossy dashboards --- */
+.hero{color:#1f2937;border:1px solid rgba(255,255,255,.7);box-shadow:0 6px 18px rgba(31,41,55,.10),inset 0 1px 0 rgba(255,255,255,.9);position:relative;overflow:hidden}
+.hero::after,.pcard::after,.cgrid .kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:48%;background:linear-gradient(180deg,rgba(255,255,255,.65),rgba(255,255,255,0));pointer-events:none;border-radius:inherit}
+.hero.hg,.pcard.hg{background-image:linear-gradient(135deg,#d9f7e6,#bfeedd)}
+.hero.hm,.pcard.hm{background-image:linear-gradient(135deg,#fff0cf,#ffe0b0)}
+.hero.hl0,.pcard.hl0{background-image:linear-gradient(135deg,#ffe0e3,#ffc9d0)}
+.hero .two>div{background:rgba(255,255,255,.65)}
+.hero .seg{background:rgba(31,41,55,.10)}
+.cgrid .kpi{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.8);color:#1f2937;box-shadow:0 4px 12px rgba(31,41,55,.08),inset 0 1px 0 rgba(255,255,255,.9);background:linear-gradient(135deg,var(--k1,#e0f2fe),var(--k2,#c7e6fb));border-radius:14px}
+.cgrid .kpi .l,.cgrid .kpi .s{color:#4b5563}.cgrid .kpi .v{color:#111827}
+.cgrid .kpi:nth-child(8n+1){--k1:#e4e7ff;--k2:#d0d5fb}.cgrid .kpi:nth-child(8n+2){--k1:#d7f3fb;--k2:#bde8f6}
+.cgrid .kpi:nth-child(8n+3){--k1:#ffe9d2;--k2:#ffd8b5}.cgrid .kpi:nth-child(8n+4){--k1:#fde0ec;--k2:#fbc9dc}
+.cgrid .kpi:nth-child(8n+5){--k1:#d8f5ea;--k2:#bfebd7}.cgrid .kpi:nth-child(8n+6){--k1:#efe0fb;--k2:#e1c9f6}
+.cgrid .kpi:nth-child(8n+7){--k1:#dbeafe;--k2:#c3dafb}.cgrid .kpi:nth-child(8n){--k1:#fdf1c8;--k2:#f9e3a0}
+.cgrid .kpi.kg{--k1:#d6f5e3;--k2:#b9ebcf}.cgrid .kpi.kr{--k1:#ffdfe2;--k2:#ffc6cc}.cgrid .kpi.ka{--k1:#fff1cc;--k2:#ffe2a0}.cgrid .kpi.kb{--k1:#dcecff;--k2:#c0dcfb}.cgrid .kpi.kv{--k1:#ecdcfb;--k2:#dcc4f6}
+.cgrid .kpi.good,.cgrid .kpi.bad{background:linear-gradient(135deg,var(--k1),var(--k2))}
+.cgrid .kpi.good .v,.cgrid .kpi.bad .v{color:#111827}
+.cgrid .kpi[aria-pressed="true"]{outline:2px solid #4b5563}
+.prog{height:12px;border-radius:99px;background:rgba(31,41,55,.12);overflow:hidden}.prog i{display:block;height:100%;border-radius:99px;transition:width .6s;background:linear-gradient(90deg,#34d399,#10b981)}
+.pcard{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.8)!important;color:#1f2937;border-radius:16px;box-shadow:0 4px 14px rgba(31,41,55,.10),inset 0 1px 0 rgba(255,255,255,.9)}
+.lchip{display:inline-flex;gap:6px;align-items:center;font-size:.8rem;padding:4px 12px;border-radius:99px;background:linear-gradient(135deg,#e0f2fe,#d7f3e8);color:#1f2937;border:1px solid rgba(255,255,255,.8);box-shadow:0 1px 4px rgba(31,41,55,.08)}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .btn.good{background:var(--good);color:#fff;border-color:var(--good)}
 .btn.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
@@ -329,6 +350,9 @@ Object.assign(TR_EX,{'SKU प्रमाणे':'By SKU','MRP प्रमा�
 Object.assign(TR_EX,{'बिलं (डिलिव्हरी तारीख:':'Bills (delivery date:','एकूण':'Total','डिलिव्हर्ड':'Delivered','🔍 दुकान, बिल नंबर किंवा डिलिव्हरीवाल्याचं नाव शोधा (सर्व तारखा)':'🔍 Search shop, bill no. or delivery boy name (all dates)'});
 Object.assign(TR_EX,{'दुसरा डिलिव्हरीवाला (ऐच्छिक – दोघांना दिसेल)':'Second delivery boy (optional – both will see it)','दुसरा डिलिव्हरीवाला':'Second delivery boy','दोघांना नेमलं:':'Assigned to both:','केलं:':'Done by:'});
 Object.assign(TR_EX,{'डिलिव्हरीवाले (एक किंवा जास्त, १० पर्यंत)':'Delivery boys (one or more, up to 10)','एका बिलाला जास्तीत जास्त १० डिलिव्हरीवाले':'A bill can have at most 10 delivery boys','किमान एक डिलिव्हरीवाला निवडा':'Select at least one delivery boy','डिलिव्हर/अपडेट केलं:':'Delivered/updated by:','नेमलेले:':'Assigned:','डिलिव्हरीवाल्यानुसार':'By delivery boy','बिलं डिलिव्हर':'bills delivered'});
+Object.assign(TR_EX,{'📦 एक्सपायरी आहे का?':'📦 Is there any expiry?','✓ हो, आहे':'✓ Yes, there is','✕ नाही':'✕ No','एक्सपायरी नाही: बिल पुढे जाईल.':'No expiry: the bill goes ahead.','📷 एक्सपायरी मालाचा फोटो (ऐच्छिक)':'📷 Photo of expiry goods (optional)','फोटोची सोय चालू नाही':'Photo option is not enabled','फोटो जोडत आहे…':'Adding photo…','बिल':'Bill','एक्सपायरी आहे का? हो किंवा नाही निवडा':'Is there expiry? Choose Yes or No','वसूल करायचे':'To collect'});
+Object.assign(TR_EX,{'अचूक लोकेशन नोंद झालेली दुकानं':'Outlets with accurate location captured','बाकी':'Left','डिलिव्हरीवाल्यांना दिसतं':'Visible to delivery staff','डिलिव्हरीवाल्यांना लपवलं':'Hidden from delivery staff','लोकेशन नोंद':'Locations captured','दुकानं':'outlets','📍 लोकेशन संख्या':'📍 Location count','किती दुकानांचं लोकेशन अचूक नोंदलं गेलं ती संख्या डिलिव्हरीवाल्यांच्या डॅशबोर्डवर दाखवायची का ते इथे ठरवा.':'Decide here whether delivery staff see the count of outlets with accurate location.','✕ डिलिव्हरीवाल्यांना लपवलं (चालू करा)':'✕ Hidden from delivery staff (tap to show)'});
+Object.assign(TR_EX,{'📦 डिलिव्हरीच्या वेळी एक्सपायरी प्रश्न':'📦 Expiry question at delivery','चालू केलं तर डिलिव्हरी नोंदवताना डिलिव्हरीवाल्यांना "एक्सपायरी आहे का?" हा प्रश्न दिसेल.':'If on, delivery staff see the "Is there expiry?" question when marking delivery.','✓ प्रश्न दिसतो (बंद करा)':'✓ Question shown (tap to hide)','✕ प्रश्न लपवलेला (चालू करा)':'✕ Question hidden (tap to show)'});
 Object.assign(TR_EX,{'क्रम':'Route #','रूट क्रमाने लावा':'Sort by route','✓ रूट क्रम':'✓ Route order'});
 Object.assign(TR_EX,{'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.':'You are a sub admin: you can view everything, upload the Vyapar file, assign bills to delivery boys and download Excel. You cannot change anything else.'});
 const TR_MAP=new Map(TR_SUB);
@@ -611,9 +635,9 @@ function admBillsCard(d){
   if(q)list=Object.values(S.bills).filter(b=>norm(b.party+' '+b.inv+' '+nmList(b)).includes(q)).sort((a,b)=>(b.deliveryDate||b.date||'').localeCompare(a.deliveryDate||a.date||'')).slice(0,100);
   else list=day.filter(CF[cat]||CF.pend).sort((a,b)=>uName(a.assignedTo).localeCompare(uName(b.assignedTo))||a.party.localeCompare(b.party));
   const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं'};
-  const tile=(l,k,cls)=>h('button',{type:'button',class:'kpi '+(cls||''),id:'akt_'+k,'aria-pressed':String(!q&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!q&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.aq='';V.acat=k;schedule()}},h('div',{class:'l'},l),h('div',{class:'v'},cnt(k)));
+  const tile=(l,k,cls)=>h('button',{type:'button',class:'kpi '+({all:'kb',done:'kg',can:'kr',pend:'ka'}[k]||'')+' '+(cls||''),id:'akt_'+k,'aria-pressed':String(!q&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!q&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.aq='';V.acat=k;schedule()}},h('div',{class:'l'},l),h('div',{class:'v'},cnt(k)));
   return h('div',{class:'card',id:'adm_bills'},h('h3',null,tx('बिलं (डिलिव्हरी तारीख:')+' '+fmtD(d)+')'),
-    h('div',{class:'grid',style:'margin-top:6px'},tile('एकूण','all'),tile('डिलिव्हर्ड','done','good'),tile('कॅन्सल','can','bad'),tile('बाकी','pend')),
+    h('div',{class:'grid cgrid',style:'margin-top:6px'},tile('एकूण','all'),tile('डिलिव्हर्ड','done','good'),tile('कॅन्सल','can','bad'),tile('बाकी','pend')),
     h('input',{id:'aq',placeholder:'🔍 दुकान, बिल नंबर किंवा डिलिव्हरीवाल्याचं नाव शोधा (सर्व तारखा)',value:V.aq||'',oninput:e=>{V.aq=e.target.value;schedule();setTimeout(()=>{const i=document.getElementById('aq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},0)},style:'margin:8px 0'}),
     h('div',{class:'small muted',style:'margin-bottom:4px'},q?tx('शोध निकाल (सर्व बिलं)')+' · '+list.length:tx(CL[cat])+' · '+list.length),
     list.length?h('div',{class:'tblw'},h('table',null,h('tbody',null,list.map(b=>h('tr',{class:'clk',id:'ab_'+b.id,onclick:()=>billSheet(b.id)},
@@ -635,14 +659,15 @@ function dashView(){
     chgCard(),
     admBillsCard(d),
     byDelCard(Object.values(S.bills).filter(b=>b.deliveryDate===d&&b.assignedTo),'adm'),
-    h('div',{class:'hero'},
+    h('div',{class:'hero '+(t.n&&(t.del+t.canN)/t.n<.4?'hl0':t.n&&(t.del+t.canN)/t.n<.8?'hm':'hg'),id:'hero'},
       h('div',null,h('div',{class:'hl'},'वसूल करायचे'),h('div',{class:'big'},inr(t.net))),
       h('div',{class:'seg',role:'img','aria-label':t.del+' / '+t.canN+' / '+t.pend},
         h('i',{style:'width:'+(t.n?100*t.del/t.n:0)+'%;background:#7be3b0'}),h('i',{style:'width:'+(t.n?100*t.canN/t.n:0)+'%;background:#ff8f86'}),h('i',{style:'width:'+(t.n?100*t.pend/t.n:0)+'%;background:#f3d27a'})),
       h('div',{class:'chips2'},[['done','✓ ',t.del,'डिलिव्हर'],['can','✕ ',t.canN,'कॅन्सल'],['pend','⏳ ',t.pend,'बाकी']].map(([k,ic,n,l])=>h('span',{id:'hc_'+k,style:'cursor:pointer',onclick:()=>admCat(k)},ic,h('b',null,n),' ',h('span',null,l)))),
       h('div',{class:'two'},h('div',null,h('div',{class:'hl'},'जमा झालेले'),h('div',{class:'v'},inr(t.coll))),h('div',null,h('div',{class:'hl'},'एक्सपायरी'),h('div',{class:'v'},inr(t.exp))))),
+    locCardAdm(),
     collectionCard(d,per,t),
-    h('div',{class:'grid'},
+    h('div',{class:'grid cgrid'},
       kpi('बिलं',t.n,'एकूण '+inr(t.gross),'','🧾'),
       kpi('डिलिव्हर',t.del,t.pend?t.pend+' बिलं बाकी':'सगळी झाली',t.pend?'':'good'),
       kpi('कॅन्सल',inr(t.can),t.canN+' बिलं',t.canN?'bad':'','✕'),
@@ -968,7 +993,7 @@ function liveCard(mine){
     if(b.outcome!=='delivered'||(b.doneBy&&b.doneBy!==ME.id))return;const a=r2(billAmt(b)-e);
     if(b.payMode==='cash')L.cash+=a;else if(b.payMode==='online')L.online+=a;else if(b.payMode==='cheque'){L.cheque+=a;L.chequeN++}else if(LATER.includes(b.payMode))L.later+=a;else L.none+=a});
   return h('div',{class:'card',id:'live_card'},h('h3',null,'आत्तापर्यंतची वसुली'),
-    h('div',{class:'grid',style:'margin-top:8px'},kpi('💵 कॅश',inr(L.cash)),kpi('🧾 चेक',inr(L.cheque),L.chequeN+' '+tx('चेक')),kpi('📲 ऑनलाइन',inr(L.online)),kpi('उधार / सही / नंतर',inr(L.later+L.none)),kpi('एक्सपायरी',inr(L.exp),L.expN+' दुकानं'))) }
+    h('div',{class:'grid cgrid',style:'margin-top:8px'},kpi('💵 कॅश',inr(L.cash)),kpi('🧾 चेक',inr(L.cheque),L.chequeN+' '+tx('चेक')),kpi('📲 ऑनलाइन',inr(L.online)),kpi('उधार / सही / नंतर',inr(L.later+L.none)),kpi('एक्सपायरी',inr(L.exp),L.expN+' दुकानं'))) }
 function todayView(){
   const d=V.dd;const ranks=routeRanks(ME.id,d),plan0=routePlan(),hasRoute=Object.keys(ranks).length>0||Object.keys(plan0.serial).length>0,useRoute=hasRoute&&V.route!==false;
   const rk=b=>{const k=b.shopId||norm(b.party);return k in ranks?ranks[k]:2};
@@ -979,14 +1004,15 @@ function todayView(){
   const cat=V.tcat||'pend',CF={all:()=>true,pend:b=>!b.outcome,done:b=>b.outcome==='delivered',can:b=>b.outcome==='cancelled'};
   if(V.tq){const q=norm(V.tq);mine=mine.filter(b=>norm(b.party+' '+b.inv).includes(q))}else mine=mine.filter(CF[cat]||CF.pend);
   const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं'};
-  const tile=(l,v,k,cls,sub)=>h('button',{type:'button',class:'kpi '+(cls||''),id:'kt_'+k,'aria-pressed':String(!V.tq&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!V.tq&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.tq='';V.tcat=k;schedule();setTimeout(()=>{const e=document.getElementById('cat_head');e&&e.scrollIntoView({behavior:'smooth',block:'start'})},60)}},h('div',{class:'l'},l),h('div',{class:'v'},v),sub?h('div',{class:'s'},sub):'');
+  const tile=(l,v,k,cls,sub)=>h('button',{type:'button',class:'kpi '+({all:'kb',done:'kg',can:'kr',pend:'ka'}[k]||'')+' '+(cls||''),id:'kt_'+k,'aria-pressed':String(!V.tq&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!V.tq&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.tq='';V.tcat=k;schedule();setTimeout(()=>{const e=document.getElementById('cat_head');e&&e.scrollIntoView({behavior:'smooth',block:'start'})},60)}},h('div',{class:'l'},l),h('div',{class:'v'},v),sub?h('div',{class:'s'},sub):'');
   const t={n:all0.length,del:all0.filter(b=>b.outcome==='delivered').length,can:all0.filter(b=>b.outcome==='cancelled').length};
   t.pend=t.n-t.del-t.can;
   return h('div',{style:'display:contents'},
     h('div',{class:'row sb'},h('h2',null,'आजची बिलं'),datePick('dd')),
     h('input',{id:'tq',placeholder:'🔍 दुकान किंवा बिल नंबर शोधा',value:V.tq||'',oninput:e=>{V.tq=e.target.value;schedule()}}),
-    h('div',{class:'grid'},tile('एकूण बिलं',t.n,'all'),tile('डिलिव्हर',t.del+' / '+t.n,'done',t.del?'good':''),tile('कॅन्सल',t.can,'can',t.can?'bad':''),tile('बाकी',t.pend,'pend')),
+    h('div',{class:'grid cgrid'},tile('एकूण बिलं',t.n,'all'),tile('डिलिव्हर',t.del+' / '+t.n,'done',t.del?'good':''),tile('कॅन्सल',t.can,'can',t.can?'bad':''),tile('बाकी',t.pend,'pend')),
     h('label',{class:'row card flat',style:'gap:10px'},h('input',{type:'checkbox',id:'at_off',checked:!!F.atOffice,onchange:e=>{F.atOffice=e.target.checked;schedule()}}),h('span',null,'🏢 मी ऑफिसमधून नोंद करत आहे (दुकानाची जागा सेव्ह करू नको)')),
+    locChipUser(),
     liveCard(all0),
     byDelCard(all0,'usr'),
     h('h3',{id:'cat_head',style:'margin:6px 0 0'},V.tq?tx('शोध निकाल (सर्व बिलं)')+' · '+mine.length:tx(CL[cat])+' · '+mine.length),
@@ -1051,7 +1077,7 @@ function billCard(b,plan){plan=plan||routePlan();const ser=plan.serial[bKey(b)],
         h('button',{class:'btn good',id:'dv_'+b.id,onclick:()=>deliverSheet(b)},'✓ डिलिव्हर'),
         h('button',{class:'btn bad',onclick:()=>cancelSheet(b)},'✕ कॅन्सल')],
       h('button',{class:'btn'+(b.remark?' primary':''),id:'rm_'+b.id,onclick:()=>remarkSheet(b)},'📝 शेरा'),
-      h('button',{class:'btn',onclick:()=>expSheet(b)},'एक्सपायरी'),
+      h('button',{class:'btn'+(cl?' primary':''),id:'exb_'+b.id,style:cl?'background:#5b21b6;border-color:#5b21b6;color:#fff':'',onclick:()=>expSheet(b)},cl?'📦 '+tx('एक्सपायरी')+' ✓ '+inr(cl.total):'एक्सपायरी'),
       h('button',{class:'btn',id:'si_'+b.id,onclick:()=>shopInfoSheet(b)},'🏪 दुकान माहिती'),
       h('button',{class:'btn'+(b.signed?' primary':''),onclick:()=>signSheet(b)},b.signed?'✓ सही बिल':'सही बिल')));
 }
@@ -1087,7 +1113,8 @@ function chgCard(){
 }
 function deliverSheet(b){
   const items=b.items||[];
-  const st={q:items.map(x=>x.qty),mode:'',due:'',note:''};
+  const st={q:items.map(x=>x.qty),mode:'',due:'',note:'',expAns:showExpOn()&&expForBill(b)?'yes':'',ex:expState(b)};
+  const expAmt=()=>st.expAns==='yes'?expTotal(st.ex):0;
   const sumAmt=items.reduce((a,x)=>a+num(x.amount),0);
   const calc=()=>{if(!items.length||!sumAmt)return{amt:num(b.total),partial:false};
     const da=items.reduce((a,x,i)=>a+(num(x.qty)?num(x.amount)*Math.min(num(st.q[i]),num(x.qty))/num(x.qty):0),0);
@@ -1097,25 +1124,31 @@ function deliverSheet(b){
     if(items.length)body.append(h('h3',null,'किती माल दिला? (नग)'),
       h('div',{class:'tblw'},h('table',null,h('thead',null,h('tr',null,['प्रोडक्ट','बिलात','दिला'].map((x,i)=>h('th',{class:i?'r':''},x)))),h('tbody',null,items.map((x,i)=>h('tr',null,h('td',null,x.name),h('td',{class:'r'},fmtQ(x.qty)),h('td',{class:'r'},h('input',{id:'dq_'+i,type:'number',inputmode:'decimal',min:0,max:x.qty,value:st.q[i],style:'width:80px',oninput:e=>{st.q[i]=e.target.value===''?'':num(e.target.value);upd()}}))))))),
       h('button',{class:'btn sm',id:'dq_all',onclick:()=>{st.q=items.map(x=>x.qty);draw()}},'सगळं दिलं'));
-    body.append(h('div',{class:'row sb',style:'margin-top:8px'},h('span',null,c.partial?'अर्धवट डिलिव्हरी – वसूल करायचे':'वसूल करायचे'),h('b',{id:'dv_amt',class:'num',style:'font-size:1.2rem'},inr(c.amt))),
+    body.append(h('div',{class:'row sb',style:'margin-top:8px'},h('span',null,c.partial?'अर्धवट डिलिव्हरी – वसूल करायचे':'वसूल करायचे'),h('b',{id:'dv_amt',class:'num',style:'font-size:1.2rem'},inr(r2(c.amt-expAmt())))),
+      h('div',{id:'dv_exl',class:'small muted',style:'text-align:right'},expAmt()>0?tx('बिल')+' '+inr(c.amt)+' − '+tx('एक्सपायरी')+' '+inr(expAmt()):''),
       h('h3',null,'पेमेंट कसं मिळालं?'),
       h('div',{class:'chips'},PAYM.map(m=>h('button',{class:'chip',id:'pm_'+m[0],'aria-pressed':String(st.mode===m[0]),onclick:()=>{st.mode=m[0];if(m[0]==='next'&&!st.due)st.due=addDays(today(),1);if(m[0]==='eve'&&!st.due)st.due=today();draw()}},m[1]))),
       st.mode==='next'||st.mode==='eve'?h('label',{class:'f'},'पेमेंट कधी?',h('input',{id:'pm_due',type:'date',value:st.due,oninput:e=>st.due=e.target.value})):'',
       st.mode==='sign'?h('div',{class:'small muted'},'सही केलेलं बिल घेतलं. पेमेंट नंतर मिळेल (बाकी म्हणून धरलं जाईल).'):'',
       h('label',{class:'f'},'शेरा (ऐच्छिक)',h('input',{id:'pm_note',value:st.note,oninput:e=>st.note=e.target.value})));
-    function upd(){const c2=calc();const el=document.getElementById('dv_amt');if(el)el.textContent=inr(c2.amt)}
+    function upd(){const c2=calc();const el=document.getElementById('dv_amt');if(el)el.textContent=inr(r2(c2.amt-expAmt()));const x=document.getElementById('dv_exl');if(x)x.textContent=expAmt()>0?tx('बिल')+' '+inr(c2.amt)+' − '+tx('एक्सपायरी')+' '+inr(expAmt()):''}
+    if(showExpOn())body.append(h('h3',{style:'margin-top:10px'},'📦 एक्सपायरी आहे का?'),h('div',{class:'chips'},[['yes','✓ हो, आहे'],['no','✕ नाही']].map(([k,l])=>h('button',{class:'chip',id:'ex_'+k,'aria-pressed':String(st.expAns===k),onclick:()=>{st.expAns=k;draw()}},l))));
+    if(!showExpOn()){}else if(st.expAns==='yes')expEditor(st.ex,body,draw,()=>upd());
+    else if(st.expAns==='no')body.append(h('div',{class:'small muted'},'एक्सपायरी नाही: बिल पुढे जाईल.'));
     foot.append(h('button',{class:'btn',onclick:closeSheet},'रद्द'),h('button',{class:'btn good',id:'dv_save',onclick:async function(){
       if(!st.mode){toast('पेमेंट कसं मिळालं ते निवडा',true);return}
+      if(showExpOn()&&!st.expAns){toast('एक्सपायरी आहे का? हो किंवा नाही निवडा',true);return}
       if(items.some((x,i)=>st.q[i]===''||num(st.q[i])<0||num(st.q[i])>num(x.qty))){toast('नग तपासा (० ते बिलातले नग)',true);return}
       if(items.length&&items.every((x,i)=>!num(st.q[i]))){toast('काहीच माल दिला नाही? मग "कॅन्सल" वापरा',true);return}
       if((st.mode==='next'||st.mode==='eve')&&!st.due){toast('पेमेंटची तारीख निवडा',true);return}
+      if(st.expAns==='yes'){const er=expBuild(b,st.ex);if(er.err){if(er.mode)st.ex.mode=er.mode;draw();toast(er.err,true);return}}
       this.disabled=true;const cc=calc();
       const ret=cc.partial?items.map((x,i)=>({name:x.name,qty:r2(num(x.qty)-num(st.q[i]))})).filter(x=>x.qty>0):null;
       const di=cc.partial?items.map((x,i)=>({name:x.name,qty:num(st.q[i])})):null;
       const doc={outcome:'delivered',doneAt:Date.now(),loc:await locSmart(),payMode:st.mode,payDue:(st.mode==='next'||st.mode==='eve')?st.due:null,payNote:st.note.trim()||null,payAmt:cc.partial?cc.amt:null,partial:cc.partial||null,returned:ret,deliveredItems:di,doneBy:ME.id};
       if(st.mode==='sign')doc.signed=true;
       const ok=await wr('bills',b.id,doc,cc.partial?'अर्धवट डिलिव्हर':'डिलिव्हर');
-      if(ok!==false){closeSheet();schedule()}else this.disabled=false}},'✓ डिलिव्हर नोंदवा'));
+      if(ok!==false){if(st.expAns==='yes'){const r=await expSave(b,st.ex);if(!r.ok)toast('बिल नोंदलं पण एक्सपायरी सेव्ह झाली नाही. बाहेरच्या "एक्सपायरी" बटणाने पुन्हा भरा.',true)}closeSheet();schedule()}else this.disabled=false}},'✓ डिलिव्हर नोंदवा'));
   });
 }
 const fmtQ=n=>Number.isInteger(+n)?String(n):String(r2(+n));
@@ -1173,23 +1206,26 @@ function shrink(file){return new Promise((res,rej)=>{const img=new Image();const
 /* ---------- expiry ---------- */
 function skuList(){return h('datalist',{id:'skuDl'},Object.values(S.skus).filter(s=>s.active!==false).map(s=>h('option',{value:s.name})))}
 const elines=e=>[...(e.lines||[]),...(e.mrpLines||[]).map(m=>({sku:'MRP ₹'+m.mrp+' (MRP wise)',batch:'',bookedQty:0,qty:num(m.qty),mrp:num(m.mrp),amount:num(m.amount),rate:num(m.rate),remark:m.remark||'',mw:true}))];
-function expSheet(b){
+function expState(b){
   const booked=bookedFor(b);const ex=expForBill(b);
-  const st={lines:ex?ex.lines.map(l=>({...l})):booked.flatMap(e=>e.lines.map(l=>({sku:l.sku,bookedQty:num(l.qty),qty:'',batch:l.batch||'',mrp:'',amount:'',note:e.rateNote||''})))};
+  const st={booked,ex,photo:(ex&&ex.photo)||'',busy:false,lines:ex?ex.lines.map(l=>({...l})):booked.flatMap(e=>e.lines.map(l=>({sku:l.sku,bookedQty:num(l.qty),qty:'',batch:l.batch||'',mrp:'',amount:'',note:e.rateNote||''})))};
   st.mrp=ex&&ex.mrpLines&&ex.mrpLines.length?ex.mrpLines.map(l=>({mrp:String(l.mrp),qty:String(l.qty),remark:l.remark||'',rate:String(l.rate)})):[{mrp:'',qty:'',remark:'',rate:''}];
   st.mode=ex&&ex.mrpLines&&ex.mrpLines.length&&!ex.lines.length?'mrp':'sku';
   if(!st.lines.length)st.lines.push({sku:'',bookedQty:0,qty:'',batch:'',mrp:'',amount:''});
-  const mAmt=l=>r2(num(l.qty)*num(l.rate));
-  const total=()=>r2(st.lines.filter(l=>str(l.sku)||num(l.qty)>0&&st.mode==='sku').reduce((a,l)=>a+(str(l.amount)?num(l.amount):num(l.qty)*num(l.mrp)),0)+st.mrp.reduce((a,l)=>a+mAmt(l),0));
-  openSheet('एक्सपायरी: '+b.party,(body,foot,draw)=>{
+  return st}
+const expMAmt=l=>r2(num(l.qty)*num(l.rate));
+function expTotal(st){const mAmt=expMAmt;return r2(st.lines.filter(l=>str(l.sku)||num(l.qty)>0&&st.mode==='sku').reduce((a,l)=>a+(str(l.amount)?num(l.amount):num(l.qty)*num(l.mrp)),0)+st.mrp.reduce((a,l)=>a+mAmt(l),0));}
+function expEditor(st,body,draw,onTotal){
+  const booked=st.booked,mAmt=expMAmt,total=()=>expTotal(st);
+  const upd=()=>{const t=document.getElementById('el_tot');if(t)t.textContent=inr(total());if(onTotal)onTotal(total())};
     body.append(skuList(),h('div',{class:'chips'},[['sku','SKU प्रमाणे'],['mrp','MRP प्रमाणे']].map(([k,l])=>h('button',{class:'chip',id:'em_'+k,'aria-pressed':String(st.mode===k),onclick:()=>{st.mode=k;draw()}},l+(k==='mrp'?(st.mrp.some(x=>num(x.qty)>0)?' ✓':''):(st.lines.some(x=>str(x.sku)&&num(x.qty)>0)?' ✓':''))))));
     if(booked.length&&st.mode==='sku')body.append(h('div',{class:'card flat',style:'border-color:var(--warn)'},h('b',null,'सेल्समनने सांगितलेलं'),booked.map(e=>h('div',{class:'small'},e.lines.map(l=>l.sku+' × '+l.qty+(l.batch?' ('+l.batch+')':'')).join(', ')+(e.rateNote?' — रेट: '+e.rateNote:'')+' · '+uName(e.salesId)))));
     if(st.mode==='mrp'){
       st.mrp.forEach((l,i)=>body.append(h('div',{class:'line-row'},
         h('label',{class:'f'},'MRP ₹',h('input',{id:'em_m'+i,type:'number',inputmode:'decimal',min:0,value:l.mrp,oninput:e=>l.mrp=e.target.value})),
-        h('label',{class:'f'},'नग (Quantity)',h('input',{id:'em_q'+i,type:'number',inputmode:'numeric',min:0,value:l.qty,oninput:e=>{l.qty=e.target.value;$('#em_a'+i).textContent=inr(mAmt(l));$('#el_tot').textContent=inr(total())}})),
+        h('label',{class:'f'},'नग (Quantity)',h('input',{id:'em_q'+i,type:'number',inputmode:'numeric',min:0,value:l.qty,oninput:e=>{l.qty=e.target.value;$('#em_a'+i).textContent=inr(mAmt(l));upd()}})),
         h('label',{class:'f wide'},'शेरा (Remark)',h('input',{id:'em_n'+i,value:l.remark,oninput:e=>l.remark=e.target.value})),
-        h('label',{class:'f'},'रेट ₹ (प्रति नग)',h('input',{id:'em_r'+i,type:'number',inputmode:'decimal',min:0,value:l.rate,oninput:e=>{l.rate=e.target.value;$('#em_a'+i).textContent=inr(mAmt(l));$('#el_tot').textContent=inr(total())}})),
+        h('label',{class:'f'},'रेट ₹ (प्रति नग)',h('input',{id:'em_r'+i,type:'number',inputmode:'decimal',min:0,value:l.rate,oninput:e=>{l.rate=e.target.value;$('#em_a'+i).textContent=inr(mAmt(l));upd()}})),
         h('div',{class:'f'},h('span',{class:'small muted'},'रक्कम = नग × रेट'),h('b',{id:'em_a'+i,class:'num',style:'font-size:1.1rem'},inr(mAmt(l)))),
         h('div',{class:'row wide'},h('button',{class:'btn ghost sm',style:'margin-left:auto',onclick:()=>{st.mrp.splice(i,1);if(!st.mrp.length)st.mrp.push({mrp:'',qty:'',remark:'',rate:''});draw()}},'काढा')))));
     }
@@ -1198,30 +1234,41 @@ function expSheet(b){
       body.append(h('div',{class:'line-row'},
         h('label',{class:'f wide'},'प्रोडक्ट',h('input',{id:'el_s'+i,list:'skuDl',value:l.sku,oninput:e=>l.sku=e.target.value})),
         h('label',{class:'f'},'बॅच (ऐच्छिक)',h('input',{id:'el_b'+i,value:l.batch,oninput:e=>l.batch=e.target.value})),
-        h('label',{class:'f'},'प्रत्यक्ष नग'+(l.bookedQty?' (सांगितले '+l.bookedQty+')':''),h('input',{id:'el_q'+i,type:'number',inputmode:'numeric',min:0,value:l.qty,oninput:e=>{l.qty=e.target.value;$('#el_tot').textContent=inr(total())}})),
-        h('label',{class:'f'},'MRP',h('input',{id:'el_m'+i,type:'number',inputmode:'decimal',min:0,value:l.mrp,oninput:e=>{l.mrp=e.target.value;$('#el_tot').textContent=inr(total())}})),
-        h('label',{class:'f'},'रक्कम ₹',h('input',{id:'el_a'+i,type:'number',inputmode:'decimal',min:0,value:l.amount,placeholder:l.qty&&l.mrp?String(r2(num(l.qty)*num(l.mrp))):'',oninput:e=>{l.amount=e.target.value;$('#el_tot').textContent=inr(total())}})),
+        h('label',{class:'f'},'प्रत्यक्ष नग'+(l.bookedQty?' (सांगितले '+l.bookedQty+')':''),h('input',{id:'el_q'+i,type:'number',inputmode:'numeric',min:0,value:l.qty,oninput:e=>{l.qty=e.target.value;upd()}})),
+        h('label',{class:'f'},'MRP',h('input',{id:'el_m'+i,type:'number',inputmode:'decimal',min:0,value:l.mrp,oninput:e=>{l.mrp=e.target.value;upd()}})),
+        h('label',{class:'f'},'रक्कम ₹',h('input',{id:'el_a'+i,type:'number',inputmode:'decimal',min:0,value:l.amount,placeholder:l.qty&&l.mrp?String(r2(num(l.qty)*num(l.mrp))):'',oninput:e=>{l.amount=e.target.value;upd()}})),
         h('div',{class:'row wide'},over?h('span',{class:'pill bad'},'सांगितल्यापेक्षा जास्त'):'',
           h('button',{class:'btn sm',onclick:()=>{if(l.qty&&l.mrp){l.amount=String(r2(num(l.qty)*num(l.mrp)));draw()}else toast('आधी नग आणि MRP टाका',true)}},'रक्कम = नग × MRP'),
           h('button',{class:'btn ghost sm',style:'margin-left:auto',onclick:()=>{st.lines.splice(i,1);if(!st.lines.length)st.lines.push({sku:'',bookedQty:0,qty:'',batch:'',mrp:'',amount:''});draw()}},'काढा'))));
     });
     body.append(h('button',{class:'btn',id:'el_add',onclick:()=>{if(st.mode==='mrp')st.mrp.push({mrp:'',qty:'',remark:'',rate:''});else st.lines.push({sku:'',bookedQty:0,qty:'',batch:'',mrp:'',amount:''});draw()}},'+ आणखी ओळ'),
       h('div',{class:'row sb'},h('b',null,'एकूण एक्सपायरी'),h('b',{id:'el_tot',class:'num',style:'font-size:1.3rem'},inr(total()))),
-      h('div',{class:'small muted'},st.mode==='mrp'?'MRP प्रमाणे: प्रत्येक ओळीची रक्कम = नग × रेट आपोआप होते.':'रक्कम रिकामी सोडली तर नग × MRP घेतली जाईल.'));
-    foot.append(h('button',{class:'btn primary',onclick:async function(){
+      h('div',{class:'small muted'},st.mode==='mrp'?'MRP प्रमाणे: प्रत्येक ओळीची रक्कम = नग × रेट आपोआप होते.':'रक्कम रिकामी सोडली तर नग × MRP घेतली जाईल.'),
+      h('label',{class:'f'},'📷 एक्सपायरी मालाचा फोटो (ऐच्छिक)',assetsApi?h('input',{type:'file',id:'ex_photo',accept:'image/*',capture:'environment',onchange:async e=>{const f=e.target.files[0];if(!f)return;st.busy=true;draw();try{const r=await assetsApi.upload(await shrink(f),{type:'image/jpeg'});st.photo=r.id}catch(err){toast('फोटो जोडता आला नाही',true)}st.busy=false;draw()}}):h('span',{class:'small muted'},'फोटोची सोय चालू नाही')),
+      st.busy?h('div',{class:'muted small'},'फोटो जोडत आहे…'):'',st.photo?h('img',{src:window.__blob(st.photo),alt:'',id:'ex_photo_img',style:'max-width:100%;border-radius:10px'}):'');
+}
+function expBuild(b,st){
+  const booked=st.booked,ex=st.ex,mAmt=expMAmt;
       const ls=st.lines.filter(l=>str(l.sku)&&num(l.qty)>0);
       const ms=st.mrp.filter(l=>num(l.qty)>0||num(l.mrp)>0||num(l.rate)>0);
-      if(ms.some(l=>!(num(l.mrp)>0&&num(l.qty)>0&&str(l.rate)!=='')))  {st.mode='mrp';draw();toast('MRP प्रमाणे: प्रत्येक ओळीत MRP, नग आणि रेट टाका',true);return}
-      if(!ls.length&&!ms.length){toast('किमान एक प्रोडक्ट (SKU) किंवा MRP ओळ आणि नग टाका',true);return}
-      if(ls.some(l=>!str(l.amount)&&!(l.qty&&l.mrp))){toast('प्रत्येक ओळीची रक्कम किंवा MRP टाका',true);return}
-      this.disabled=true;
+      if(ms.some(l=>!(num(l.mrp)>0&&num(l.qty)>0&&str(l.rate)!=='')))  return {err:'MRP प्रमाणे: प्रत्येक ओळीत MRP, नग आणि रेट टाका',mode:'mrp'}
+      if(!ls.length&&!ms.length)return {err:'किमान एक प्रोडक्ट (SKU) किंवा MRP ओळ आणि नग टाका'}
+      if(ls.some(l=>!str(l.amount)&&!(l.qty&&l.mrp)))return {err:'प्रत्येक ओळीची रक्कम किंवा MRP टाका'}
       const lines=ls.map(l=>({sku:str(l.sku),batch:str(l.batch),qty:num(l.qty),mrp:num(l.mrp),amount:str(l.amount)?num(l.amount):r2(num(l.qty)*num(l.mrp)),bookedQty:l.bookedQty||0}));
       const mrpLines=ms.map(l=>({mrp:num(l.mrp),qty:num(l.qty),remark:str(l.remark),rate:num(l.rate),amount:mAmt(l)}));
       const flag=lines.some(l=>l.bookedQty>0&&l.qty>l.bookedQty)||(!booked.length?false:lines.some(l=>!l.bookedQty));
       const id=ex?ex.id:'c_'+b.id;
-      const ok=await wr('exp',id,{kind:'collected',date:b.deliveryDate,deliveryDate:b.deliveryDate,billId:b.id,shopId:b.shopId||null,shopName:b.party,deliveryId:ME.id,lines,mrpLines,total:r2(lines.reduce((a,l)=>a+l.amount,0)+mrpLines.reduce((a,l)=>a+l.amount,0)),flag,godown:ex?!!ex.godown:false,claim:ex?ex.claim:'none',bookedIds:booked.map(e=>e.id)},'एक्सपायरी नोंद');
-      if(ok){for(const e of booked)await wr('exp',e.id,{status:'collected'},'डिलिव्हरीवाल्याने घेतली');closeSheet();toast('एक्सपायरी सेव्ह झाली')}}},'सेव्ह करा'));
-    if(ex)foot.append(h('button',{class:'btn ghost',onclick:async()=>{if(await del('exp',ex.id)){closeSheet();toast('काढली')}}},'ही नोंद काढा'));
+      return {id,doc:{kind:'collected',date:b.deliveryDate,deliveryDate:b.deliveryDate,billId:b.id,shopId:b.shopId||null,shopName:b.party,deliveryId:ME.id,lines,mrpLines,total:r2(lines.reduce((a,l)=>a+l.amount,0)+mrpLines.reduce((a,l)=>a+l.amount,0)),flag,godown:ex?!!ex.godown:false,claim:ex?ex.claim:'none',bookedIds:booked.map(e=>e.id),photo:st.photo||null}}}
+async function expSave(b,st){const r=expBuild(b,st);if(r.err)return r;const ok=await wr('exp',r.id,r.doc,'एक्सपायरी नोंद');if(!ok)return {fail:true};for(const e of st.booked)await wr('exp',e.id,{status:'collected'},'डिलिव्हरीवाल्याने घेतली');return {ok:true}}
+function expSheet(b){
+  const st=expState(b);
+  openSheet('एक्सपायरी: '+b.party,(body,foot,draw)=>{
+    expEditor(st,body,draw);
+    foot.append(h('button',{class:'btn primary',id:'ex_save',disabled:st.busy,onclick:async function(){
+      const r0=expBuild(b,st);if(r0.err){if(r0.mode){st.mode=r0.mode;draw()}toast(r0.err,true);return}
+      this.disabled=true;const r=await expSave(b,st);
+      if(r.ok){closeSheet();toast('एक्सपायरी सेव्ह झाली')}else this.disabled=false}},'सेव्ह करा'));
+    if(st.ex)foot.append(h('button',{class:'btn ghost',onclick:async()=>{if(await del('exp',st.ex.id)){closeSheet();toast('काढली')}}},'ही नोंद काढा'));
   });
 }
 /* salesman form */
@@ -1313,10 +1360,10 @@ function settleAdminView(){
   const t=sumDay(per);
   return h('div',{style:'display:contents'},
     h('div',{class:'row sb'},h('h2',null,'रोजचा हिशोब'),h('div',{class:'row'},datePick('setd'),h('button',{class:'btn',onclick:()=>exportSettle(d)},'Excel एक्सपोर्ट'),h('button',{class:'btn primary',id:'xp_day',onclick:()=>exportFull(d,d)},'📊 पूर्ण रिपोर्ट (दिवस)'),h('button',{class:'btn primary',id:'xp_mon',onclick:()=>exportFull(d.slice(0,8)+'01',d)},'📊 महिन्याची रिपोर्ट'))),
-    h('div',{class:'grid'},kpi('वसूल करायचे',inr(t.net)),kpi('जमा',inr(t.coll),'कॅश '+inr(t.cash)),kpi('ऑनलाइन',inr(t.online)),kpi('चेक',inr(t.cheque)),kpi('उधार',inr(t.udhari))),
+    h('div',{class:'grid cgrid'},kpi('वसूल करायचे',inr(t.net)),kpi('जमा',inr(t.coll),'कॅश '+inr(t.cash)),kpi('ऑनलाइन',inr(t.online)),kpi('चेक',inr(t.cheque)),kpi('उधार',inr(t.udhari))),
     rows.length?rows.map(p=>h('div',{class:'card',style:'display:flex;flex-direction:column;gap:8px'},
       h('div',{class:'row sb'},h('b',null,uName(p.uid)),tallyPill(p.diff)),
-      h('div',{class:'grid'},kpi('बिलं',inr(p.gross),p.n+' · बाकी '+p.pend),kpi('कॅन्सल',inr(p.can),p.canN+' बिलं'),kpi('एक्सपायरी',inr(p.exp),p.expN+' दुकानं'+(p.flags?' · '+p.flags+' जास्त':'')),kpi('वसूल',inr(p.net)),kpi('जमा',inr(p.coll))),
+      h('div',{class:'grid cgrid'},kpi('बिलं',inr(p.gross),p.n+' · बाकी '+p.pend),kpi('कॅन्सल',inr(p.can),p.canN+' बिलं'),kpi('एक्सपायरी',inr(p.exp),p.expN+' दुकानं'+(p.flags?' · '+p.flags+' जास्त':'')),kpi('वसूल',inr(p.net)),kpi('जमा',inr(p.coll))),
       p.s?h('div',{class:'row'},h('span',{class:'small muted'},'कॅश '+inr(cashOf(p.s))+' · ऑनलाइन '+inr(p.s.online)+' · चेक '+inr(chequeOf(p.s))+' · उधार '+inr(p.s.udhari||0)),
         h('button',{class:'btn sm',onclick:()=>settleDetail(p)},'तपशील'),
         RO()?'':h('button',{class:'btn ghost sm',onclick:async()=>{if(await del('settle',d+'_'+p.uid)){F.set=null;toast('हिशोब पुन्हा उघडला')}}},'पुन्हा उघडा')):h('div',{class:'small muted'},'डिलिव्हरीवाल्याने हिशोब भरलेला नाही'))):h('div',{class:'card empty'},'या तारखेला कोणतीही बिलं नेमलेली नाहीत.'));
@@ -1431,7 +1478,7 @@ function expAdminView(){
   const tot=col.reduce((a,e)=>a+num(e.total),0);
   return h('div',{style:'display:contents'},
     h('div',{class:'row sb'},h('h2',null,'एक्सपायरी'),h('div',{class:'row'},datePick('expd'),h('button',{class:'btn',onclick:()=>exportExp(d)},'Excel एक्सपोर्ट'))),
-    h('div',{class:'grid'},kpi('घेतलेली एक्सपायरी',inr(tot),col.length+' दुकानं'),kpi('जास्त आलेली',col.filter(e=>e.flag).length,'सांगितल्यापेक्षा जास्त',col.some(e=>e.flag)?'bad':''),kpi('गोडाऊनला मिळाली',col.filter(e=>e.godown).length+'/'+col.length)),
+    h('div',{class:'grid cgrid'},kpi('घेतलेली एक्सपायरी',inr(tot),col.length+' दुकानं'),kpi('जास्त आलेली',col.filter(e=>e.flag).length,'सांगितल्यापेक्षा जास्त',col.some(e=>e.flag)?'bad':''),kpi('गोडाऊनला मिळाली',col.filter(e=>e.godown).length+'/'+col.length)),
     col.length?col.map(e=>h('div',{class:'card',style:'display:flex;flex-direction:column;gap:8px'},
       h('div',{class:'row sb'},h('div',null,h('b',null,e.shopName),h('div',{class:'small muted'},uName(e.deliveryId)+' · बिल '+((S.bills[e.billId]||{}).inv||''))),h('div',{style:'text-align:right'},h('b',{class:'num'},inr(e.total)),e.flag?h('div',null,h('span',{class:'pill bad'},'जास्त')):'')),
       h('div',{class:'tblw'},h('table',null,h('thead',null,h('tr',null,['प्रोडक्ट','बॅच','सांगितले','आले','MRP','रक्कम'].map((x,i)=>h('th',{class:i>1?'r':''},x)))),
@@ -1491,6 +1538,22 @@ function officeCardView(){
       h('input',{id:'off_t',placeholder:'किंवा lat,lng  (उदा. 19.0760,72.8777)',value:F.off.t,style:'max-width:260px',oninput:e=>F.off.t=e.target.value}),
       h('button',{class:'btn sm',id:'off_set',onclick:async()=>{const m=F.off.t.split(',').map(x=>parseFloat(x));if(m.length!==2||m.some(isNaN)){toast('lat,lng असं लिहा',true);return}if(await setOffice(m[0],m[1]))toast('ऑफिस जागा सेव्ह झाली');schedule()}},'सेव्ह')));
 }
+const locCfg=()=>S.shops._cfg||{};
+const showLocOn=()=>locCfg().showLoc!==false;
+function locStats(){
+  const keys=new Set();Object.values(S.bills).forEach(b=>{if(b.loc&&b.loc.lat!=null&&!(b.loc.acc!=null&&b.loc.acc>150))keys.add(bKey(b))});
+  const shops=Object.values(S.shops).filter(x=>!x.office&&x.active!==false);
+  const ok=shops.filter(x=>keys.has(x.id)||keys.has(norm(x.name)));
+  return{total:shops.length,got:ok.length,left:shops.length-ok.length,pct:shops.length?Math.round(100*ok.length/shops.length):0}}
+function locCardAdm(){const L=locStats();
+  return h('div',{class:'card pcard '+(L.pct<40?'hl0':L.pct<80?'hm':'hg'),id:'loc_adm',style:'display:flex;flex-direction:column;gap:8px'},
+    h('div',{class:'row sb'},h('b',null,'📍 '+tx('अचूक लोकेशन नोंद झालेली दुकानं')),h('b',{class:'num',id:'loc_n',style:'font-size:1.4rem'},L.got+' / '+L.total)),
+    h('div',{class:'prog'},h('i',{style:'width:'+L.pct+'%'})),
+    h('div',{class:'small',style:'opacity:.9'},L.pct+'% · '+tx('बाकी')+' '+L.left+' · '+(showLocOn()?tx('डिलिव्हरीवाल्यांना दिसतं'):tx('डिलिव्हरीवाल्यांना लपवलं'))))}
+function locChipUser(){if(!showLocOn())return '';const L=locStats();
+  return h('div',{id:'loc_usr',class:'lchip',style:'align-self:flex-start'},'📍 '+tx('लोकेशन नोंद')+' '+L.got+' / '+L.total+' '+tx('दुकानं'))}
+const showExpOn=()=>locCfg().showExp===true;
+async function setCfg(patch){return wr('shops','_cfg',{name:'cfg',area:'',phone:'',active:false,office:true,showLoc:showLocOn(),showExp:showExpOn(),...patch},'सेटिंग')}
 function settingsView(){
   const off=officeOf();
   return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),
@@ -1498,6 +1561,12 @@ function settingsView(){
       h('div',{class:'small muted'},'ऑफिसची जागा ठरवली की डिलिव्हरीवाल्यांच्या स्क्रीनवर दुकानं ऑफिसपासून जवळच्या क्रमाने लागतात आणि दुकानांना क्रमांक मिळतात.'),
       officeCardView(),
       off?h('a',{class:'btn sm',id:'off_map',href:'https://www.google.com/maps?q='+off.lat+','+off.lng,target:'_blank',rel:'noopener'},'📍 ऑफिस नकाशावर पहा'):''),
+    isAdm()?h('div',{class:'card',style:'display:flex;flex-direction:column;gap:10px',id:'set_loc'},h('h3',null,'📍 लोकेशन संख्या'),
+      h('div',{class:'small muted'},'किती दुकानांचं लोकेशन अचूक नोंदलं गेलं ती संख्या डिलिव्हरीवाल्यांच्या डॅशबोर्डवर दाखवायची का ते इथे ठरवा.'),
+      h('button',{class:'btn '+(showLocOn()?'primary':''),id:'loc_tog','aria-pressed':String(showLocOn()),onclick:()=>setCfg({showLoc:!showLocOn()})},showLocOn()?'✓ डिलिव्हरीवाल्यांना दिसतं (बंद करा)':'✕ डिलिव्हरीवाल्यांना लपवलं (चालू करा)')):'',
+    isAdm()?h('div',{class:'card',style:'display:flex;flex-direction:column;gap:10px',id:'set_exp'},h('h3',null,'📦 डिलिव्हरीच्या वेळी एक्सपायरी प्रश्न'),
+      h('div',{class:'small muted'},'चालू केलं तर डिलिव्हरी नोंदवताना डिलिव्हरीवाल्यांना "एक्सपायरी आहे का?" हा प्रश्न दिसेल.'),
+      h('button',{class:'btn '+(showExpOn()?'primary':''),id:'exp_tog','aria-pressed':String(showExpOn()),onclick:()=>setCfg({showExp:!showExpOn()})},showExpOn()?'✓ प्रश्न दिसतो (बंद करा)':'✕ प्रश्न लपवलेला (चालू करा)')):'',
     h('div',{class:'card',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'भाषा / Language'),
       h('div',{class:'row'},h('button',{class:'btn',onclick:()=>setLang('mr')},'मराठी'),h('button',{class:'btn',onclick:()=>setLang('en')},'English'))));
 }
