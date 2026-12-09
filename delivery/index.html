@@ -328,10 +328,12 @@ async function openAccts(){
 /* सगळे टॅब एकदम दिसावेत: आडवं सरकवणं (scroll) नाही, जागा कमी पडली तर पुढच्या ओळीत */
 .nav{flex-wrap:wrap!important;overflow-x:visible!important;justify-content:center;row-gap:6px}
 @media(max-width:700px){
-  .nav button{flex:1 1 calc(25% - 4px)!important;min-width:0!important;white-space:normal!important;text-align:center;line-height:1.1}
-  .nav.many button{flex-basis:calc(16.66% - 3px)!important;font-size:.66rem!important;padding:5px 1px!important;min-height:46px!important}
+  .nav button{flex:1 1 calc(20% - 4px)!important;min-width:0!important;white-space:normal!important;text-align:center;line-height:1.1}
+  .nav.many button{flex-basis:calc(14.28% - 3px)!important;font-size:.66rem!important;padding:5px 1px!important;min-height:46px!important}
   body.navmany .wrap{padding-bottom:170px!important}
 }
+.fflash{outline:3px solid #f59e0b!important;outline-offset:3px;transition:outline-color .3s}
+.nav .fs_btn{background:var(--accent-soft,#e7f6ec)!important;color:var(--accent,#0b6e4f)!important}
 </style></head><body><title>Delivery Hisaab</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -865,7 +867,7 @@ function render(){
   if(!ME){$('#navBox').replaceChildren();app.replaceChildren(loginView());return}
   if(sessGuard())return;
   ensureSubs();const tabs=tabsFor();if(!tabs.some(t=>t[0]===V.tab))V.tab=tabs[0][0];
-  document.body.classList.toggle('navmany',tabs.length>6);$('#navBox').replaceChildren(tabs.length>1?h('nav',{class:'nav'+(tabs.length>6?' many':''),'aria-label':'विभाग'},tabs.map(t=>h('button',{'aria-current':String(V.tab===t[0]),onclick:()=>{V.tab=t[0];schedule()}},TABIC[t[0]]?h('span',{class:'ti'},TABIC[t[0]]):'',t[1],navBadge(t[0])))):'');
+  document.body.classList.toggle('navmany',tabs.length>6);$('#navBox').replaceChildren(tabs.length>1?h('nav',{class:'nav'+(tabs.length>6?' many':''),'aria-label':'विभाग'},tabs.map(t=>h('button',{'aria-current':String(V.tab===t[0]),onclick:()=>{V.tab=t[0];schedule()}},TABIC[t[0]]?h('span',{class:'ti'},TABIC[t[0]]):'',t[1],navBadge(t[0]))),(isMain()||upOf(ME.id).search!==false)?h('button',{id:'fs_open',class:'fs_btn',onclick:fSearchSheet},h('span',{class:'ti'},'🔍'),T('शोधा','Search')):''):(isMain()||upOf(ME.id).search!==false)?h('nav',{class:'nav','aria-label':'विभाग'},h('button',{id:'fs_open',class:'fs_btn',onclick:fSearchSheet},h('span',{class:'ti'},'🔍'),T('शोधा','Search'))):'');
   const views={rchk:rcView,task:taskView,sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
   const banner=S.canWrite===false?h('div',{class:'card flat',style:'border-color:var(--warn)'},'तुम्हाला फक्त पाहता येईल. एंट्री सेव्ह करण्यासाठी ॲडमिनने तुम्हाला वापरण्याची परवानगी द्यावी लागेल.'):null;
   const roBan=RO()?h('div',{class:'card flat',id:'ro_ban',style:'border-color:var(--accent)'},'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.'):null;
@@ -884,10 +886,11 @@ function navBadge(k){let n=0;
   else if(k==='coll')n=dueBills(null).filter(b=>ageOf(b)>15).length;
   return n?h('span',{class:'nb'+(k==='coll'?' amb':'')},n>99?'99+':String(n)):''}
 function runCU(){document.querySelectorAll('.cu[data-to]').forEach((el,i)=>{const to=el.dataset.to;if(!/^\d+$/.test(to))return;const key='cu|'+V.tab+'|'+i+'|'+to;if(CHSEEN.has(key))return;CHSEEN.add(key);const n=+to;if(n<2)return;const t0=performance.now();const f=t=>{const p=Math.min(1,(t-t0)/700);el.textContent=String(Math.round(n*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(f)};el.textContent='0';requestAnimationFrame(f)})}
-function tabsFor(){
-  if(isAdm())return[['dash',T('डॅशबोर्ड','Dashboard')],['task','Tasks'],['bills',T('बिलं','Bills')],['rchk',T('माल तपासणी','Goods check')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
-  if(ME.role==='delivery')return[['today','आजची बिलं'],['task',T('माझे Tasks','My tasks')],['hvj',T('बिल स्वीकृती','Accept bills')],['day','दिवसाचा हिशोब'],...(myWork().length?[['collj',T('वसुली','Collection')]]:[])];
-  if(ME.role==='sales')return[['sales','एक्सपायरी नोंद'],['task',T('माझे Tasks','My tasks')]];
+function tabsFor(){const all=tabsRole(ME.role,true),hide=new Set(isMain()?[]:(upOf(ME.id).hide||[]));const t=all.filter(x=>!hide.has(x[0]));return t.length?t:all.slice(0,1)}
+function tabsRole(role,live){
+  if(role==='main'||role==='sub')return[['dash',T('डॅशबोर्ड','Dashboard')],['task','Tasks'],['bills',T('बिलं','Bills')],['rchk',T('माल तपासणी','Goods check')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
+  if(role==='delivery')return[['today','आजची बिलं'],['task',T('माझे Tasks','My tasks')],['hvj',T('बिल स्वीकृती','Accept bills')],['day','दिवसाचा हिशोब'],...(!live||myWork().length?[['collj',T('वसुली','Collection')]]:[])];
+  if(role==='sales')return[['sales','एक्सपायरी नोंद'],['task',T('माझे Tasks','My tasks')]];
   return[['dash','डॅशबोर्ड'],['task',T('माझे Tasks','My tasks')]];
 }
 
@@ -912,6 +915,7 @@ const permOn=k=>{const d=PERMS.find(x=>x[0]===k);const v=PERM()[k];return v==nul
 const canDo=k=>isMain()||(!!ME&&ME.role==='sub'&&permOn(k));
 const noChg=()=>PERM().noChg||[];
 const canApproveChg=()=>isMain()||(!!ME&&ME.role==='sub'&&!noChg().includes(ME.id));
+const upOf=uid=>(CFG().uperm||{})[uid]||{};
 const dayDiff=(a,b)=>Math.round((Date.parse(b+'T00:00:00')-Date.parse(a+'T00:00:00'))/864e5);
 const ageOf=b=>Math.max(0,dayDiff(b.date||today(),today()));
 const paidSum=b=>(b.pays||[]).reduce((a,x)=>a+(x.mode==='cheque'&&hvChk(b.id,x.at)==='bounced'?0:num(x.amt)),0);
@@ -2010,7 +2014,7 @@ function shopSelect(cur,onPick,dis){
 const TPRI=()=>({hi:['🔴',T('लगेच','Urgent')],mid:['🟡',T('सामान्य','Normal')],lo:['🟢',T('वेळ आहे','Low')]});
 const TST=()=>({todo:['⏳',T('बाकी','To do'),'warn'],doing:['🔄',T('चालू आहे','In progress'),''],done:['✅',T('पूर्ण','Done'),'good'],fail:['❌',T('होऊ शकलं नाही','Could not do'),'bad']});
 const tUsers=()=>Object.values(S.users).filter(u=>u.active!==false&&u.id!==(ME&&ME.id));
-const canGiveTask=()=>isMain()||(!!ME&&ME.role==='sub'&&permOn('task'));
+const canGiveTask=()=>isMain()||(!!ME&&ME.role==='sub'&&permOn('task')&&upOf(ME.id).task!==false);
 const canTaskTo=u=>!!u&&(isMain()?u.id!==ME.id:(ME.role==='sub'&&permOn('task')&&['delivery','sales'].includes(u.role)));
 const tDueMs=t=>t.due?Date.parse(t.due+'T'+(t.dueT||'23:59')+':00'):0;
 const tOpen=t=>t.status!=='done'&&t.status!=='fail';
@@ -2767,6 +2771,71 @@ function bfTeachXl(body,st,draw){const hdr=st.hi>=0?(st.rows[st.hi]||[]).map(c=>
   if(st.hi<0){body.append(h('div',{style:'color:var(--bad)'},T('या शीटमध्ये रकान्यांची नावं (header) सापडली नाहीत.','No column headings found in this sheet.')));return}
   body.append(h('div',{class:'small'},T('प्रत्येक माहिती Excel च्या कोणत्या रकान्यात आहे ते निवडा. एका ओळीत एक SKU असलेली Excel लागते (बिल नंबर प्रत्येक ओळीत).','Choose which Excel column holds each detail. The Excel needs one SKU per row (bill no. on every row).')),
     h('div',{class:'fields'},[...BF_FIELDS(),...BF_COLS()].map(([k,l,req])=>h('label',{class:'f'},l+(req?' *':''),h('select',{id:'bfx_'+k,onchange:e=>{st.map[k]=e.target.value||'';st.test=null}},h('option',{value:''},'—'),hdr.map(x=>h('option',{value:x,selected:st.map[k]===x},x)))))))}
+
+/* ================= 🔍 पर्याय शोधा (सगळ्या टॅबमध्ये) ================= */
+/* [मराठी नाव, English, जास्तीचे शब्द, टॅब, पुढे काय (el:id दाखवा | click:id दाबा | list:k | fn)] */
+const FIDX=()=>[
+ ['पूर्ण बॅकअप डाउनलोड (सगळा डेटा Excel)','Download full backup (all data Excel)','backup data download excel save copy बॅकअप डेटा','set',{click:'bk_dl',el:'set_bk'}],
+ ['बॅकअप अपलोड / रिस्टोअर','Upload backup / restore','restore upload backup recover परत रिस्टोअर','set',{el:'set_bk'}],
+ ['Drive वर आत्ता बॅकअप','Backup to Google Drive now','drive google backup ड्राइव्ह','set',{el:'set_bk'}],
+ ['ॲडमिन पासवर्ड / माझा PIN बदला','Change admin password / my PIN','password pin change पासवर्ड पिन बदला','*',{fn:()=>myPinSheet()}],
+ ['PIN रीसेट / PIN विसरलेले','Reset PIN / forgotten PIN','pin reset forgot विसरलो रीसेट','set',{el:'set_pin'}],
+ ['मोबाइल नंबर Verify (WhatsApp)','Mobile number verification (WhatsApp)','verify whatsapp mobile number नंबर व्हेरिफाय','set',{el:'set_ver'}],
+ ['लॉगआउट वेळ / सगळ्यांना बाहेर काढा','Logout time / log everyone out','logout time session बाहेर लॉगआउट','set',{el:'set_idle'}],
+ ['चेक पेमेंटचा फोटो','Cheque photo setting','cheque photo चेक फोटो','set',{el:'set_chq'}],
+ ['सब ॲडमिनचे अधिकार (परवानगी)','Sub Admin permissions','permission rights अधिकार परवानगी sub admin','set',{el:'perm_card'}],
+ ['हस्तांतरणाचे अधिकार','Handover permissions','handover permission हस्तांतरण अधिकार','set',{el:'hvperm_card'}],
+ ['ऑफिसची जागा (location) आणि मार्ग','Office location & route','office location route gps ऑफिस जागा मार्ग','set',{el:'set_loc'}],
+ ['डिलिव्हरीत एक्सपायरी प्रश्न','Expiry question at delivery','expiry question एक्सपायरी प्रश्न','set',{el:'set_exp'}],
+ ['स्टाफ खाती (नवीन स्टाफ, PIN, भूमिका)','Staff accounts (new staff, PIN, role)','staff account user employee स्टाफ खाती कर्मचारी','*',{fn:()=>window.__openAccts&&window.__openAccts(),admin:1}],
+ ['बिल PDF अपलोड (Vyapar)','Upload bill PDF (Vyapar)','pdf bill upload vyapar बिल पीडीएफ','bills',{click:'pdf_open'}],
+ ['व्यापार Excel अपलोड','Upload Vyapar Excel','excel vyapar upload sale report व्यापार एक्सेल','bills',{click:'xl_open'}],
+ ['इतर format चं बिल (PDF / Excel)','Other format bill (PDF / Excel)','other format tally marg template शिकवा','bills',{click:'bf_open'}],
+ ['हाताने बिल जोडा','Add bill manually','manual add bill हाताने बिल','bills',{click:'mb_open'}],
+ ['Pick List / Dispatch List','Pick List / Dispatch List','pick dispatch loading गोडाऊन माल यादी','bills',{click:'pd_open'}],
+ ['दुकान आपोआप जोडा','Auto-link shops','auto link shop दुकान जोडा','bills',{click:'al_open'}],
+ ['बिलं शोधा / सगळी निवडा / नेमा','Search / select all / assign bills','bill search select assign बिल शोधा नेमा','bills',{el:'bq'}],
+ ['नवीन Task द्या','Give a new task','task new काम','task',{click:'tk_new'}],
+ ['रोजची कामं (रोज आपोआप task)','Daily tasks','daily recurring task रोज','task',{click:'tk_rec'}],
+ ['माझे Tasks','My tasks','my task माझे','task',{}],
+ ['परत माल तपासणी (गोडाऊन)','Return goods check (godown)','goods check return godown माल तपासणी','rchk',{}],
+ ['बिल सेटल','Settle bills','settle सेटल','sett',{}],
+ ['वसुली (जुनी बाकी)','Collection (old dues)','collection due वसुली बाकी','coll',{}],
+ ['बिल हस्तांतरण','Bill handover','handover हस्तांतरण','hv',{}],
+ ['रोजचा हिशोब','Daily hisaab','hisaab cash settlement हिशोब','settle',{}],
+ ['पूर्ण डिलिव्हरी रिपोर्ट (Excel)','Full delivery report (Excel)','report excel full रिपोर्ट','settle',{el:'xp_day'}],
+ ['एक्सपायरी','Expiry','expiry एक्सपायरी claim','exp',{}],
+ ['व्यापार तपासणी (बाकी जुळवा)','Vyapar check (match dues)','vyapar check balance तपासणी','vchk',{}],
+ ['डिलिव्हरीवाल्यांचा महिन्याचा रिपोर्ट','Monthly delivery report','monthly report महिना','dash',{click:'mr_open'}],
+ ['अपूर्ण दुकानं (फोन/फोटो/location नाही)','Incomplete shops','shop incomplete photo phone अपूर्ण','dash',{click:'sg_card'}],
+ ['मंजुऱ्या','Approvals','approval मंजुरी change request बदल','dash',{el:'appr_card'}],
+ ['दुकानं यादी / नवं दुकान / सगळी निवडा','Shop list / new shop / select all','shop outlet list दुकान यादी नवं','lists',{list:'shops'}],
+ ['वापरकर्ते (स्टाफ यादी)','Users (staff list)','users staff वापरकर्ते','lists',{list:'users'}],
+ ['प्रोडक्ट (SKU) यादी','Product (SKU) list','sku product प्रोडक्ट','lists',{list:'skus'}],
+ ['बदल नोंद (कोणी काय बदललं)','Change log','log history बदल नोंद','lists',{list:'log'}],
+ ['रद्दी बास्केट (काढलेली बिलं)','Recycle bin (removed bills)','bin deleted रद्दी','lists',{list:'bin'}],
+ ['आजची बिलं','Today\'s bills','today bills आजची','today',{}],
+ ['बिल स्वीकृती','Accept bills','accept handover स्वीकृती','hvj',{}],
+ ['दिवसाचा हिशोब भरा','Fill day hisaab','day hisaab cash हिशोब','day',{}],
+ ['माझी Pick List / Dispatch List','My Pick / Dispatch List','pick dispatch माझी','today',{click:'my_pd'}],
+ ['माझा नंबर Verify करा','Verify my number','verify number नंबर','*',{fn:()=>verifySheet(),staff:1}],
+ ['भाषा: मराठी / English','Language: Marathi / English','language english marathi भाषा','*',{click:'langBtn'}],
+ ['Sync (नेट नसताना साठवलेल्या नोंदी पाठवा)','Sync (send entries saved offline)','sync offline net नेट','*',{fn:()=>{const q=qApi();if(q)q.flush().then(()=>toast(q.count()?T('काही नोंदी बाकी','Some pending'):T('सगळं पाठवलं ✅','All sent ✅')))}}]];
+function fGo(x){const tabs=tabsFor().map(t=>t[0]),a=x[4];closeSheet();
+  if(x[3]!=='*'){if(!tabs.includes(x[3]))return;V.tab=x[3];if(a.list)V.list=a.list;schedule()}
+  if(a.fn){setTimeout(a.fn,60);return}
+  setTimeout(()=>{const id=a.click||a.el;const el=id&&document.getElementById(id);
+    if(el){(a.el?document.getElementById(a.el)||el:el).scrollIntoView({behavior:'smooth',block:'center'});const t=document.getElementById(a.el||id)||el;t.classList.add('fflash');setTimeout(()=>t.classList.remove('fflash'),2200);
+      if(a.click)setTimeout(()=>el.click(),a.el?400:150)}},350)}
+function fAvail(){const tabs=tabsFor().map(t=>t[0]);return FIDX().filter(x=>{const a=x[4];if(a.admin&&!isOwnerAdm())return false;if(a.staff&&isOwnerAdm())return false;return x[3]==='*'||tabs.includes(x[3])})}
+function fSearchSheet(){const st={q:''};
+  openSheet('🔍 '+T('पर्याय शोधा','Find an option'),(body,foot,draw)=>{const q=norm(st.q),list=fAvail().filter(x=>!q||norm(x[0]+' '+x[1]+' '+x[2]).includes(q));
+    const tl={};tabsFor().forEach(t=>tl[t[0]]=t[1]);
+    body.append(h('input',{id:'fs_q',placeholder:T('काय शोधायचं? उदा. बॅकअप, PIN, Pick list, Excel','What to find? e.g. backup, PIN, pick list, Excel'),value:st.q,oninput:e=>{st.q=e.target.value;draw();const x=document.getElementById('fs_q');if(x){x.focus();const n=x.value.length;try{x.setSelectionRange(n,n)}catch(_){}}}}),
+      h('div',{id:'fs_list',style:'display:flex;flex-direction:column;gap:6px;margin-top:8px'},list.length?list.map((x,i)=>h('button',{class:'btn',id:'fs_'+i,style:'text-align:left;justify-content:flex-start;display:flex;gap:8px;align-items:center',onclick:()=>fGo(x)},
+        h('span',{class:'grow'},T(x[0],x[1])),h('span',{class:'pill',style:'white-space:nowrap'},x[3]==='*'?T('कुठूनही','anywhere'):(TABIC[x[3]]||'')+' '+(tl[x[3]]||x[3])))):h('div',{class:'small muted'},T('काही सापडलं नाही','Nothing found'))));
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')));
+    setTimeout(()=>{const x=document.getElementById('fs_q');if(x&&!st.q)x.focus()},50)})}
 
 /* ---------- import ---------- */
 /* ---- Vyapar/Tax-invoice PDF reader: text items [{s,x,y}] per page -> bills ---- */
@@ -3662,9 +3731,31 @@ function chqCard(){if(!isMain())return null;const m=chqPhotoMode();
   return h('div',{class:'card',id:'set_chq',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'🧾 '+T('चेक पेमेंटचा फोटो','Cheque photo')),
     h('div',{class:'small muted'},T('चेक पेमेंट नोंदवताना चेक नंबर आणि बँक लिहायची जागा नेहमी असते. फोटो किती गरजेचा ते इथे ठरवा.','Cheque number and bank are always asked. Choose how needed the photo is.')),
     h('div',{class:'chips'},[['off',T('फोटो नको','No photo')],['opt',T('ऐच्छिक','Optional')],['req',T('compulsory','Required')]].map(([k,l])=>h('button',{class:'chip',id:'chq_'+k,'aria-pressed':String(m===k),onclick:()=>setCfg({chqPhoto:k})},l))))}
-function settingsView(){
+function settingsView(){const el=settingsView0();const q=norm(V.setq||'');
+  const kids=[...el.children];const h2=kids.shift();
+  const box=h('input',{id:'set_q',placeholder:T('🔍 सेटिंग शोधा (उदा. बॅकअप, PIN, लॉगआउट)','🔍 Search settings (e.g. backup, PIN, logout)'),value:V.setq||'',style:'margin-bottom:4px',oninput:e=>{V.setq=e.target.value;schedule()}});
+  const shown=q?kids.filter(k=>norm(k.textContent).includes(q)):kids;
+  return h('div',{style:'display:contents'},h2,box,...(shown.length?shown:[h('div',{class:'card flat small muted'},T('या शब्दाने सेटिंग सापडली नाही','No setting matches'))]))}
+/* ---- वापरकर्त्यानुसार अधिकार (मुख्य ॲडमिन) ---- */
+function upCard(){if(!isMain())return null;const us=Object.values(S.users).filter(u=>u.active!==false&&u.role!=='main').sort((a,b)=>(a.name||'').localeCompare(b.name||''));if(!us.length)return null;
+  const st=V.upc||(V.upc={uid:us[0].id,d:null});if(!S.users[st.uid])st.uid=us[0].id;const u=S.users[st.uid];
+  if(!st.d||st.d.uid!==u.id){const c=upOf(u.id);st.d={uid:u.id,hide:new Set(c.hide||[]),search:c.search!==false,task:c.task!==false,appr:!noChg().includes(u.id)}}
+  const d=st.d,tabs=tabsRole(u.role,false);
+  return h('div',{class:'card',id:'set_up',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'👥 '+T('वापरकर्त्यानुसार अधिकार','Permissions per user')),
+    h('div',{class:'small muted'},T('प्रत्येक स्टाफला कोणते टॅब दिसावेत, शोध आणि मंजुरीचे अधिकार इथे ठरवा. मुख्य ॲडमिनला सगळं दिसतं.','Choose for each staff member which tabs they see, and search / approval rights. Main admin always sees everything.')),
+    h('label',{class:'f'},T('वापरकर्ता','User'),h('select',{id:'up_u',onchange:e=>{st.uid=e.target.value;st.d=null;schedule()}},us.map(x=>h('option',{value:x.id,selected:x.id===u.id},x.name+' · '+(ROLE[x.role]||''))))),
+    h('b',{class:'small'},T('दिसणारे टॅब','Visible tabs')),
+    h('div',{class:'chips',id:'up_tabs'},tabs.map(t=>h('button',{class:'chip',id:'upt_'+t[0],'aria-pressed':String(!d.hide.has(t[0])),onclick:()=>{d.hide.has(t[0])?d.hide.delete(t[0]):d.hide.add(t[0]);if(tabs.every(x=>d.hide.has(x[0])))d.hide.delete(t[0]);schedule()}},(d.hide.has(t[0])?'✕ ':'✓ ')+(TABIC[t[0]]||'')+' '+t[1]))),
+    h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_s',checked:d.search,onchange:e=>d.search=e.target.checked}),'🔍 '+T('शोध (पर्याय शोधा) वापरू शकतो','Can use search (find options)')),
+    u.role==='sub'?h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_a',checked:d.appr,onchange:e=>d.appr=e.target.checked}),'✋ '+T('बदलाच्या रिक्वेस्ट मंजूर / नाकारू शकतो','Can approve / reject change requests')):'',
+    u.role==='sub'?h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_t',checked:d.task,onchange:e=>d.task=e.target.checked}),'📌 '+T('Task देऊ शकतो','Can give tasks')):'',
+    h('button',{class:'btn primary',id:'up_save',onclick:async()=>{const all={...(CFG().uperm||{})};all[u.id]={hide:[...d.hide],search:!!d.search,task:!!d.task};
+      let ok=await setCfg({uperm:all});
+      if(ok&&u.role==='sub'){const nc=new Set(noChg());d.appr?nc.delete(u.id):nc.add(u.id);ok=await savePerm({noChg:[...nc]})}
+      if(ok)toast('✅ '+u.name+T(' चे अधिकार सेव्ह झाले. पुढच्या वेळी ॲप उघडल्यावर लागू होतील.',' — saved. Applies next time the app refreshes.'))}},'✓ '+T('सेव्ह करा','Save')))}
+function settingsView0(){
   const off=officeOf();
-  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),pinCard(),verCard(),idleCard(),chqCard(),backupCard(),
+  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),pinCard(),upCard(),verCard(),idleCard(),chqCard(),backupCard(),
     h('div',{class:'card',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'ऑफिस आणि मार्ग'),
       h('div',{class:'small muted'},'ऑफिसची जागा ठरवली की डिलिव्हरीवाल्यांच्या स्क्रीनवर दुकानं ऑफिसपासून जवळच्या क्रमाने लागतात आणि दुकानांना क्रमांक मिळतात.'),
       officeCardView(),
