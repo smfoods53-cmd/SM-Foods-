@@ -324,7 +324,15 @@ async function openAccts(){
   load();
 }
 })();
-</script></head><body><title>Delivery Hisaab</title>
+</script><style id="navwrap">
+/* सगळे टॅब एकदम दिसावेत: आडवं सरकवणं (scroll) नाही, जागा कमी पडली तर पुढच्या ओळीत */
+.nav{flex-wrap:wrap!important;overflow-x:visible!important;justify-content:center;row-gap:6px}
+@media(max-width:700px){
+  .nav button{flex:1 1 calc(25% - 4px)!important;min-width:0!important;white-space:normal!important;text-align:center;line-height:1.1}
+  .nav.many button{flex-basis:calc(16.66% - 3px)!important;font-size:.66rem!important;padding:5px 1px!important;min-height:46px!important}
+  body.navmany .wrap{padding-bottom:170px!important}
+}
+</style></head><body><title>Delivery Hisaab</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
@@ -857,7 +865,7 @@ function render(){
   if(!ME){$('#navBox').replaceChildren();app.replaceChildren(loginView());return}
   if(sessGuard())return;
   ensureSubs();const tabs=tabsFor();if(!tabs.some(t=>t[0]===V.tab))V.tab=tabs[0][0];
-  $('#navBox').replaceChildren(tabs.length>1?h('nav',{class:'nav','aria-label':'विभाग'},tabs.map(t=>h('button',{'aria-current':String(V.tab===t[0]),onclick:()=>{V.tab=t[0];schedule()}},TABIC[t[0]]?h('span',{class:'ti'},TABIC[t[0]]):'',t[1],navBadge(t[0])))):'');
+  document.body.classList.toggle('navmany',tabs.length>6);$('#navBox').replaceChildren(tabs.length>1?h('nav',{class:'nav'+(tabs.length>6?' many':''),'aria-label':'विभाग'},tabs.map(t=>h('button',{'aria-current':String(V.tab===t[0]),onclick:()=>{V.tab=t[0];schedule()}},TABIC[t[0]]?h('span',{class:'ti'},TABIC[t[0]]):'',t[1],navBadge(t[0])))):'');
   const views={rchk:rcView,task:taskView,sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
   const banner=S.canWrite===false?h('div',{class:'card flat',style:'border-color:var(--warn)'},'तुम्हाला फक्त पाहता येईल. एंट्री सेव्ह करण्यासाठी ॲडमिनने तुम्हाला वापरण्याची परवानगी द्यावी लागेल.'):null;
   const roBan=RO()?h('div',{class:'card flat',id:'ro_ban',style:'border-color:var(--accent)'},'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.'):null;
