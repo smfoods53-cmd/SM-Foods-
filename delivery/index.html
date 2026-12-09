@@ -5,10 +5,10 @@ var CFG=window.WEB_CFG||{},API=CFG.api,APP=CFG.app,KEY='web_ses_'+APP;
 var ls=function(k){try{return localStorage.getItem(k)}catch(e){return null}},lss=function(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
 var SES=null;try{SES=JSON.parse(ls(KEY)||'null')}catch(e){}
 if(SES&&SES.exp<Date.now())SES=null;
-/* auto logout when idle: admin 20 min, everyone else 5 min */
+/* auto logout when idle: ॲडमिनने सेटिंगमध्ये ठरवलेली वेळ (window.__idleMin), नाहीतर: ॲडमिन 30 मिनिटं, बाकी 4 तास */
 var ACT='web_act_'+APP,lastT=0;
 function touch(force){var n=Date.now();if(force||n-lastT>4000){lastT=n;lss(ACT,String(n))}}
-function idleMs(){return (SES&&SES.role==='admin'?20:5)*60000}
+function idleMs(){var m=+window.__idleMin;if(m>0)return m*60000;return (SES&&SES.role==='admin'?30:240)*60000}
 function idleCheck(){if(!SES)return false;var a=+ls(ACT)||0;if(!a){touch(true);return false}
   if(Date.now()-a>idleMs()){lss(KEY,null);lss('web_c2_'+APP+'_'+SES.uid,null);lss(ACT,null);location.reload();return true}return false}
 if(SES)idleCheck();
@@ -16,6 +16,7 @@ if(SES)idleCheck();
 setInterval(idleCheck,10000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)idleCheck()});
 window.__idleCheck=idleCheck;
+window.__loginAt=function(){return SES?(SES.at||SES.exp-29*864e5):0};
 var clone=function(o){return o==null?o:JSON.parse(JSON.stringify(o))};
 function diag(t){var tt=(/<title>([^<]*)/i.exec(t)||[])[1]||'',low=String(t).toLowerCase(),
   plain=String(t).replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,140);
@@ -33,8 +34,47 @@ async function raw(body){
 }
 var api=function(op,b){return raw(Object.assign({op:op,tok:SES&&SES.tok},b||{}))};
 window.__api=api;
+window.__pinOk=async function(phone,pin){try{var j=await raw({op:'login',phone:String(phone||'').trim(),pin:String(pin||'')});return !!(j&&j.ok)}catch(e){return false}};
 
 /* ---------- login ---------- */
+/* ---------- PIN: विसरलो / पहिल्यांदा नवीन PIN ठेवा ---------- */
+var LGT=function(){try{return localStorage.getItem('hs_lang')==='en'?'en':'mr'}catch(_){return 'mr'}};
+var tx2=function(mr,en){return LGT()==='en'?en:mr};
+window.__setTok=function(tok){if(SES&&tok){SES.tok=tok;SES.at=Date.now();lss(KEY,JSON.stringify(SES))}};
+function pinModal(title,rows,btnTxt,onGo,note){
+  var box=el('div',{style:'background:#fff;color:#111;width:100%;max-width:380px;border-radius:18px;padding:18px;font:15px system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.25)'});
+  var ov=el('div',{id:'pm_ov',style:'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px'},box);
+  var err=el('div',{id:'pm_err',style:'color:#b3261e;font-size:13px;min-height:18px;margin-top:6px'});
+  var ins=rows.map(function(r){return el('input',{id:r[0],type:r[2]||'password',placeholder:r[1],autocomplete:'off',inputmode:r[3]||'text',style:'width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border:1px solid #bbb;border-radius:10px;font-size:16px'})});
+  var go=el('button',{id:'pm_go',style:'width:100%;padding:12px;margin-top:10px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700'},btnTxt);
+  var cl=el('button',{id:'pm_x',style:'width:100%;padding:10px;margin-top:6px;border:0;background:transparent;color:#555;font-size:14px'},tx2('बंद','Close'));
+  box.append(el('div',{style:'font-weight:800;font-size:18px;color:#0b6e4f'},title));if(note)box.append(el('div',{style:'font-size:13px;color:#555;margin-top:6px'},note));
+  ins.forEach(function(i){box.append(i)});box.append(err,go,cl);
+  go.onclick=async function(){go.disabled=true;err.textContent='';try{await onGo(ins.map(function(i){return i.value}),box,ov)}catch(e){err.textContent=e.message||'Error'}go.disabled=false};
+  cl.onclick=function(){ov.remove()};document.body.append(ov);if(ins[0])ins[0].focus();return {ov:ov,box:box,cl:cl}}
+function showDone(box,msg,extra){box.replaceChildren(el('div',{style:'font-weight:800;font-size:18px;color:#0b6e4f'},'✅'),el('div',{style:'margin-top:8px;white-space:pre-wrap'},msg));if(extra)box.append(extra);
+  var b=el('button',{id:'pm_ok',style:'width:100%;padding:12px;margin-top:12px;border:0;border-radius:10px;background:#0b6e4f;color:#fff;font-size:16px;font-weight:700'},tx2('ठीक आहे','OK'));box.append(b);return b}
+function forgotUI(){
+  var m=pinModal(tx2('PIN / पासवर्ड विसरलो','Forgot PIN / password'),[['fg_ph',tx2('तुमचा मोबाइल नंबर (ॲडमिन: admin)','Your mobile number (admin: admin)'),'text']],tx2('पुढे','Next'),async function(v,box,ov){
+    var ph=String(v[0]||'').trim();if(!ph)throw new Error(tx2('मोबाइल नंबर टाका','Enter mobile number'));
+    if(ph.toLowerCase()==='admin'){ov.remove();return adminRecoverUI()}
+    await raw({op:'pin.forgot',phone:ph});
+    showDone(box,tx2('ॲडमिनला कळवलं आहे.\nॲडमिन तुम्हाला नवीन तात्पुरता PIN देईल. त्याने लॉगिन केल्यावर तुम्हाला स्वतःचा नवीन PIN ठेवावा लागेल.','The admin has been told.\nThe admin will give you a temporary PIN. After logging in with it you will set your own new PIN.')).onclick=function(){ov.remove()}},
+    tx2('तुमचा PIN कोणालाच दिसत नाही, ॲडमिनलाही नाही. म्हणून ॲडमिन तुम्हाला नवीन तात्पुरता PIN देईल.','Nobody can see your PIN, not even the admin. So the admin will give you a new temporary PIN.'))}
+function adminRecoverUI(){
+  pinModal(tx2('ॲडमिन पासवर्ड विसरलो','Forgot admin password'),[['ar_c','Recovery code','text'],['ar_p',tx2('नवीन पासवर्ड (किमान 8)','New password (min 8)')],['ar_p2',tx2('पुन्हा नवीन पासवर्ड','New password again')]],tx2('पासवर्ड बदला','Change password'),async function(v,box,ov){
+    if(v[1].length<8)throw new Error(tx2('पासवर्ड किमान 8 अक्षरी हवा','Password must be at least 8 characters'));if(v[1]!==v[2])throw new Error(tx2('दोन्ही पासवर्ड जुळत नाहीत','Passwords do not match'));
+    var r=await raw({op:'admin.recover',code:v[0],pw:v[1]});
+    showDone(box,tx2('पासवर्ड बदलला. आता नवीन पासवर्डने लॉगिन करा.\n\nनवीन Recovery code (वहीत लिहून ठेवा, पुन्हा दिसणार नाही):','Password changed. Log in with the new password.\n\nNew recovery code (write it down, it will not be shown again):'),el('div',{id:'ar_rc',style:'font:800 22px monospace;letter-spacing:2px;margin-top:8px;color:#b3261e'},r.recovery)).onclick=function(){ov.remove()}},
+    tx2('Recovery code नसेल तर: Google Sheet उघडा → वर "🛟 SM Foods Backup" मेनू → "🔑 ॲडमिन पासवर्ड रीसेट".','No recovery code? Open the Google Sheet → "🛟 SM Foods Backup" menu → "🔑 Reset admin password".'))}
+function mustChange(j,oldPin,done){
+  pinModal(tx2('नवीन PIN ठेवा','Set a new PIN'),[['mc_p',tx2('नवीन PIN (4–6 अंक)','New PIN (4–6 digits)'),'password','numeric'],['mc_p2',tx2('पुन्हा नवीन PIN','New PIN again'),'password','numeric']],tx2('PIN ठेवा','Set PIN'),async function(v,box,ov){
+    if(v[0]!==v[1])throw new Error(tx2('दोन्ही PIN जुळत नाहीत','PINs do not match'));
+    var r=await raw({op:'pin.change',tok:j.tok,old:oldPin,pin:v[0]});SES.tok=r.tok;SES.at=Date.now();lss(KEY,JSON.stringify(SES));ov.remove();done()},
+    tx2('ॲडमिनने दिलेला PIN तात्पुरता आहे. पुढे जाण्यासाठी स्वतःचा नवीन PIN ठेवा. तो कोणालाच दिसणार नाही.','The PIN from the admin is temporary. Set your own new PIN to continue. Nobody will be able to see it.')).cl.style.display='none'}
+function postLogin(j,pin,done){if(j&&j.must)return mustChange(j,pin,done);done()}
+function forgotLink(ov){var a=el('button',{id:'wl_fg',type:'button',style:'position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);z-index:5;border:0;border-radius:99px;padding:9px 16px;background:rgba(255,255,255,.92);color:#0b6e4f;font:600 14px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer'},tx2('🔑 PIN / पासवर्ड विसरलो?','🔑 Forgot PIN / password?'));a.onclick=function(e){e.preventDefault();forgotUI()};ov.append(a)}
+
 function el(t,a,c){var e=document.createElement(t);for(var k in(a||{}))k==='style'?e.style.cssText=a[k]:(k.slice(0,2)==='on'?e[k]=a[k]:e.setAttribute(k,a[k]));[].concat(c||[]).forEach(function(x){e.append(x)});return e}
 function showLogin(done){
   var isD=APP==='delivery';
@@ -86,13 +126,13 @@ function showLogin(done){
     addEventListener('resize',fit);
     async function goP(){pg.disabled=true;perr.textContent='';
       try{var j=await raw({op:'login',phone:pa.value.trim(),pin:pb.value});
-        SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));touch(true);
+        SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,at:Date.now(),exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));touch(true);
         try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store){var pr=navigator.credentials.store(new PasswordCredential({id:pa.value.trim(),password:pb.value,name:j.name||pa.value.trim()}));if(pr&&pr.catch)pr.catch(function(){})}}catch(_){}
-        ov.remove();done()}
+        ov.remove();postLogin(j,pb.value,done)}
       catch(e){perr.textContent=e.message||'Error';pg.disabled=false}}
     pg.onclick=function(ev){ev.preventDefault();goP()};
     ov.addEventListener('keydown',function(e){if(e.key==='Enter')goP()});
-    (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);fit();pa.focus()});
+    (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);forgotLink(ov);fit();pa.focus()});
     return;
   }
   var err=el('div',{style:'color:#b3261e;font-size:13px;min-height:18px;margin:8px 4px 0'});
@@ -101,9 +141,9 @@ function showLogin(done){
   var bt=el('span',{},T[L].b),btn=el('button',{id:'wl_go',type:'submit',style:'display:flex;align-items:center;justify-content:center;gap:10px',onclick:function(ev){ev.preventDefault();go()}},[html(0,'<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="14" fill="#fff"/><path d="M8 15h13M16 9l6 6-6 6" stroke="#1f7a2e" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'),bt]);
   async function go(){btn.disabled=true;err.textContent='';
     try{var j=await raw({op:'login',phone:f1.value.trim(),pin:f2.value});
-      SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));touch(true);
+      SES={tok:j.tok,uid:j.uid,role:j.role,name:j.name,at:Date.now(),exp:Date.now()+29*864e5};lss(KEY,JSON.stringify(SES));touch(true);
       try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store&&f2){var pr=navigator.credentials.store(new PasswordCredential({id:f1.value.trim(),password:f2.value,name:j.name||f1.value.trim()}));if(pr&&pr.catch)pr.catch(function(){})}}catch(_){}
-      ov.remove();done()}
+      ov.remove();postLogin(j,f2.value,done)}
     catch(e){err.textContent=e.message||'Error';btn.disabled=false}}
   var subt=el('span',{class:'sc',style:'font-size:20px'},T[L].sub),sub=el('div',{class:'sep'},subt),hi=el('div',{style:'text-align:center;color:#6b7280;font-size:13px;margin-top:4px'},T[L].hi);
   var fe=[el('span',{},T[L].f1),el('span',{},T[L].f2),el('span',{},T[L].f3)],pw=el('div',{style:'text-align:center;color:#14532d;font-size:12px;font-weight:600;margin-top:14px;opacity:.8'},T[L].pw);
@@ -130,7 +170,7 @@ function showLogin(done){
       el('div',{class:'ft'},[el('div',{},[html(0,GR.replace(/#fff/g,'#2e8b3a')),fg[0]]),el('div',{},[html(0,SH.replace(/#fff/g,'#2e8b3a')),fg[1]]),el('div',{},[html(0,HS.replace(/#fff/g,'#2e8b3a')),fg[2]])]),pw,
       el('div',{style:'display:flex;justify-content:center;margin-top:10px'},el('div',{style:'display:flex;gap:2px;padding:3px;background:#fff;border-radius:99px;border:1px solid #d7e8d7'},[bm,be]))])]);
   setL(L);
-  (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);f1.focus()});
+  (document.body?Promise.resolve():new Promise(function(r){addEventListener('DOMContentLoaded',r)})).then(function(){document.body.append(ov);forgotLink(ov);f1.focus()});
   ov.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
 }
 var ready=new Promise(function(res){SES?res():showLogin(res)}).then(function(){restore();window.__me={uid:SES.uid,role:SES.role,name:SES.name};window.__logout=function(){lss(KEY,null);lss(CK(),null);location.reload()}});
@@ -157,8 +197,11 @@ function mergeList(path,res){
 
 /* ---------- झटपट उघडण्यासाठी: मागचा डेटा फोनवर साठवा, आधी तोच दाखवा, मग नवीन आणा ---------- */
 var CK=function(){return 'web_c2_'+APP+'_'+(SES&&SES.uid)},docCache={},saveT=null;
-function restore(){try{if(!SES)return;var o=JSON.parse(ls(CK())||'null');if(!o)return;
-  Object.keys(o.c||{}).forEach(function(p){var c=colOf(p);c.docs=o.c[p].docs;c.since=o.c[p].since;c.loaded=true});docCache=o.d||{}}catch(e){}}
+function restore(){try{if(!SES)return;var o=JSON.parse(ls(CK())||'null');if(o){
+  Object.keys(o.c||{}).forEach(function(p){var c=colOf(p);c.docs=o.c[p].docs;c.since=o.c[p].since;c.loaded=true});docCache=o.d||{}}}catch(e){}
+  qLoad();Q.forEach(function(x){if(x.path)applyLocal(x.op,x.path,x.data)});
+  Q.forEach(function(x){if(x.op==='upload')idbDo('readonly',function(st){return st.get(x.qid)}).then(function(b){if(b)QURL[x.qid]=URL.createObjectURL(b)}).catch(function(){})});
+  setTimeout(flushQ,1500)}
 function saveSoon(){if(saveT)return;saveT=setTimeout(function(){saveT=null;try{if(!SES)return;var c={};
   Object.keys(cols).forEach(function(p){var k=cols[p];if(!k.loaded)return;var d={};Object.keys(k.docs).forEach(function(i){if(k.docs[i].data&&!k.docs[i].pending)d[i]={data:k.docs[i].data,upd:k.docs[i].upd}});c[p]={docs:d,since:k.since}});
   var t=JSON.stringify({c:c,d:docCache});if(t.length<3500000)lss(CK(),t)}catch(e){}},1500)}
@@ -182,16 +225,49 @@ async function tick(){
 var lastStamp=null,lastFull=0,pinging=false;
 async function smartTick(){if(!SES||pinging||ticking)return;pinging=true;
   try{var j=await api('stamp');if(j.s!==lastStamp||Date.now()-lastFull>45000){lastStamp=j.s;lastFull=Date.now();await tick()}}catch(e){}finally{pinging=false}}
-setInterval(function(){if(!document.hidden)smartTick()},6000);
-document.addEventListener('visibilitychange',function(){if(!document.hidden)smartTick()});
-addEventListener('online',tick);
+var lastPoll=0;
+setInterval(function(){if(document.hidden)return;var a=+ls(ACT)||0,gap=(Date.now()-a<120000)?20000:60000;if(Date.now()-lastPoll>=gap){lastPoll=Date.now();smartTick()}},5000);
+window.__refresh=function(){lastPoll=Date.now();lastStamp=null;return tick()};
+document.addEventListener('visibilitychange',function(){if(!document.hidden){lastPoll=Date.now();smartTick()}});
+addEventListener('online',function(){flushQ().then(tick)});
+/* ---------- ऑफलाइन रांग: नेट नसताना नोंद फोनवर साठवा, नेट आलं की आपोआप पाठवा ---------- */
+var QK=function(){return 'web_q_'+APP+'_'+(SES&&SES.uid)},QF=function(){return 'web_qf_'+APP+'_'+(SES&&SES.uid)};
+var Q=[],QFAIL=[],QURL={},qBusy=false;
+function qLoad(){try{Q=JSON.parse(ls(QK())||'[]')}catch(e){Q=[]}try{QFAIL=JSON.parse(ls(QF())||'[]')}catch(e){QFAIL=[]}}
+function qSave(){try{localStorage.setItem(QK(),JSON.stringify(Q))}catch(e){}lss(QF(),QFAIL.length?JSON.stringify(QFAIL):null);qNote()}
+function qNote(){try{window.__onQ&&window.__onQ()}catch(e){}}
+function isNet(e){return !navigator.onLine||e instanceof TypeError||/failed to fetch|networkerror|load failed|network request failed/i.test(String(e&&e.message||e))}
+function idb(){return new Promise(function(res,rej){var r=indexedDB.open('smq_'+APP,1);r.onupgradeneeded=function(){r.result.createObjectStore('b')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
+async function idbDo(mode,fn){var d=await idb();return new Promise(function(res,rej){var t=d.transaction('b',mode),st=t.objectStore('b'),q=fn(st);t.oncomplete=function(){res(q&&q.result)};t.onerror=function(){rej(t.error)}})}
+function applyLocal(op,path,data){var pc=colOf(parent(path)),id=path.split('/').pop();var prev=pc.docs[id];
+  var nv=op==='delete'?null:op==='set'?clone(data):Object.assign({},prev&&prev.data||{},clone(data));pc.docs[id]={data:nv,upd:Date.now(),pending:true};fire(parent(path))}
+function swapId(qid,real){var a='"'+qid+'"',b='"'+real+'"';Q.forEach(function(x){if(x.data!=null){var t=JSON.stringify(x.data);if(t.indexOf(a)>=0)x.data=JSON.parse(t.split(a).join(b))}});
+  Object.keys(cols).forEach(function(p){var c=cols[p];Object.keys(c.docs).forEach(function(i){var d=c.docs[i];if(d.data){var t=JSON.stringify(d.data);if(t.indexOf(a)>=0)d.data=JSON.parse(t.split(a).join(b))}})})}
+async function flushQ(){if(qBusy||!SES||!Q.length)return;qBusy=true;qNote();
+  try{while(Q.length){var x=Q[0];
+      try{if(x.op==='upload'){var blob=await idbDo('readonly',function(st){return st.get(x.qid)});
+          if(!blob){Q.shift();qSave();continue}
+          var b64=await new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(String(fr.result).split(',')[1])};fr.onerror=rej;fr.readAsDataURL(blob)});
+          var u=await api('upload',{b64:b64,mime:x.mime||'image/jpeg'});Q.shift();swapId(x.qid,u.id);qSave();try{await idbDo('readwrite',function(st){return st.delete(x.qid)})}catch(e){}continue}
+        var j=await api(x.op,{path:x.path,data:x.data});Q.shift();
+        var pc=cols[parent(x.path)],id=x.path.split('/').pop();
+        var still=Q.some(function(y){return y.path===x.path});
+        if(pc&&!still){pc.docs[id]={data:j.data,upd:j.upd};fire(parent(x.path))}docCache[x.path]={exists:!!j.data,data:j.data};saveSoon();qSave()}
+      catch(e){if(isNet(e))break;Q.shift();QFAIL.push({op:x.op,path:x.path,data:x.data,at:x.at,err:String(e&&e.message||e)});qSave()}}}
+  finally{qBusy=false;qNote()}}
+window.__q={count:function(){return Q.length},failed:function(){return QFAIL.slice()},busy:function(){return qBusy},
+  paths:function(){var o={};Q.forEach(function(x){if(x.path)o[x.path]=1});return o},
+  flush:function(){return flushQ().then(function(){return tick()})},clearFailed:function(){QFAIL=[];qSave()},online:function(){return navigator.onLine}};
+setInterval(function(){if(Q.length&&navigator.onLine)flushQ()},15000);
 async function write(op,path,data,extra){
   var pc=cols[parent(path)],id=path.split('/').pop(),prev=pc&&pc.docs[id];
   if(pc){var nv=op==='delete'?null:op==='set'?clone(data):Object.assign({},prev&&prev.data||{},clone(data));pc.docs[id]={data:nv,upd:Date.now(),pending:true};fire(parent(path))}
+  if(Q.length&&!extra){Q.push({op:op,path:path,data:clone(data),at:Date.now()});qSave();flushQ();return}
   try{var j=await api(op,Object.assign({path:path,data:data},extra||{}));
     if(pc){pc.docs[id]={data:j.data,upd:j.upd};fire(parent(path))}docCache[path]={exists:!!j.data,data:j.data};saveSoon();
     (docSubs[path]||[]).forEach(function(s){s.sig=JSON.stringify(j.data);s.got=true;s.next({id:id,exists:!!j.data,data:function(){return clone(j.data)}})});
-  }catch(e){if(pc){pc.docs[id]=prev||{data:null,upd:0};fire(parent(path))}throw e}
+  }catch(e){if(isNet(e)&&!extra){Q.push({op:op,path:path,data:clone(data),at:Date.now()});qSave();return}
+    if(pc){pc.docs[id]=prev||{data:null,upd:0};fire(parent(path))}throw e}
 }
 function docRef(path){var id=path.split('/').pop();return{id:id,path:path,
   get:async function(){var j=await api('get',{path:path});return{id:id,exists:!!j.exists,data:function(){return clone(j.data)}}},
@@ -205,9 +281,11 @@ var db={doc:docRef,collection:function(p){var q=query(p,[]);q.path=p;q.doc=funct
 
 var user={id:async function(){return SES.uid},isOwner:async function(){return SES.role==='admin'},canEdit:async function(){return SES.role==='admin'},can:async function(){return true}};
 var downloads={save:async function(r){var b=r.data instanceof Blob?r.data:new Blob([r.data]);var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=r.filename;document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000);return{status:'saved'}}};
-var assets={upload:function(blob){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=async function(){try{var j=await api('upload',{b64:String(fr.result).split(',')[1],mime:blob.type||'image/jpeg'});res({id:j.id,url:window.__blob(j.id)})}catch(e){rej(e)}};fr.onerror=rej;fr.readAsDataURL(blob)})}};
+async function qUpload(blob){var qid='q_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await idbDo('readwrite',function(st){return st.put(blob,qid)});
+  QURL[qid]=URL.createObjectURL(blob);Q.push({op:'upload',qid:qid,mime:blob.type||'image/jpeg',at:Date.now()});qSave();return{id:qid,url:QURL[qid]}}
+var assets={upload:function(blob){if(Q.length||!navigator.onLine)return qUpload(blob);return new Promise(function(res,rej){var fr=new FileReader();fr.onload=async function(){try{var j=await api('upload',{b64:String(fr.result).split(',')[1],mime:blob.type||'image/jpeg'});res({id:j.id,url:window.__blob(j.id)})}catch(e){if(isNet(e)){try{res(await qUpload(blob))}catch(e2){rej(e)}}else rej(e)}};fr.onerror=rej;fr.readAsDataURL(blob)})}};
 window.claude={use:async function(n){await ready;return({db:db,user:user,downloads:downloads,assets:assets})[n]||null}};
-window.__blob=function(id){return'https://lh3.googleusercontent.com/d/'+id};
+window.__blob=function(id){if(/^q_/.test(String(id)))return QURL[id]||'';return'https://lh3.googleusercontent.com/d/'+id};
 window.__loc=function(){return new Promise(function(res){try{if(!navigator.geolocation)return res(null);var t=setTimeout(function(){res(null)},9000);navigator.geolocation.getCurrentPosition(function(p){clearTimeout(t);res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy),at:Date.now()})},function(){clearTimeout(t);res(null)},{enableHighAccuracy:true,timeout:8000,maximumAge:0})}catch(e){res(null)}})};
 
 /* ---------- logout + employee accounts (admin) ---------- */
@@ -497,6 +575,7 @@ svg text{fill:var(--muted);font-family:var(--font);font-size:11px}
 @media print{body>*:not(#hvPrint){display:none!important}#hvPrint{display:block!important;position:static}}
 .tap{transition:transform .15s,filter .15s}.tap:hover{transform:translateY(-2px);filter:brightness(1.05)}.tap:active{transform:scale(.98)}
 .vyr.hot{background:rgba(220,38,38,.07);box-shadow:inset 3px 0 0 #dc2626}
+.hvslip.pick table{font-size:9pt}.hvslip.pick td,.hvslip.pick th{padding:2px 4px}
 .hvslip.drill table{font-size:9pt;table-layout:fixed}.hvslip.drill th,.hvslip.drill td{word-break:break-word;vertical-align:top}.hvslip.drill td:nth-child(1),.hvslip.drill th:nth-child(1){width:7%}.hvslip.drill .hs-f{margin-top:8px;font-size:8pt;color:#444}
 </style>
 
@@ -582,11 +661,12 @@ const errMsg=e=>{const c=e&&e.code;
   if(c==='invalid_argument')return 'हे बदलण्याची परवानगी तुम्हाला नाही, किंवा माहिती चुकीची आहे.';
   if(c==='quota_exceeded')return 'साठवण भरली आहे. जुनी माहिती काढावी लागेल.';
   if(c==='unavailable'||c==='resource_exhausted')return 'नेट कमकुवत आहे, थोड्या वेळाने पुन्हा करा.';
+  if(['permission_denied','bad_pin','bad_request','too_large','locked','not_found'].includes(c)&&e.message)return e.message;
   return 'सेव्ह झालं नाही. पुन्हा प्रयत्न करा.';};
 
 /* ---------- state ---------- */
 const ROLE={main:'मुख्य ॲडमिन',sub:'सब ॲडमिन',delivery:'डिलिव्हरीवाला',sales:'सेल्समन',viewer:'फक्त पाहणारा'};
-const S={hv:{},appr:{},coll:{},vy:{},bin:{},chg:{},cn:{},users:{},shops:{},skus:{},bills:{},exp:{},settle:{},ready:{},ownerFlag:false,canWrite:null};
+const S={pinlog:{},rchk:{},task:{},taskr:{},hv:{},appr:{},coll:{},vy:{},bin:{},chg:{},cn:{},users:{},shops:{},skus:{},bills:{},exp:{},settle:{},ready:{},ownerFlag:false,canWrite:null};
 let db=null,ME=null,XL=null,assetsApi=null,dlApi=null,booted=false;
 const V={bd:'',rg:{},bt:'bill',tab:null,date:today(),dd:today(),fil:'all',sel:new Set(),q:'',list:'users',setd:today(),expd:today()};
 const F={}; // form state that survives re-render
@@ -641,7 +721,9 @@ function parseSale(repRows,itemRows){
         const inv=str(r[pk(im,'invoice no.','invoice no','invoice no./txn no.')]),name=str(r[im['item name']]);if(!inv||!name)continue;
         if(im['transaction type']!=null&&!/^sale\s*$/i.test(str(r[im['transaction type']])))continue;
         const qty=num(r[im['quantity']]),rate=num(r[pk(im,'price/unit','unitprice','unit price')]),amt=pk(im,'amount')!=null&&str(r[im['amount']])!==''?num(r[im['amount']]):r2(qty*rate);
-        (items[inv]=items[inv]||[]).push({name,qty,unit:str(r[im['unit']]),rate,amount:amt});}}}
+        const oc=pk(im,'item code','item code no.','sku code','product code','item_code','code'),ocat=pk(im,'category','item category','category name','item category name'),om=pk(im,'mrp','m.r.p.','m.r.p','mrp/unit','mrp per unit');
+        const it={name,qty,unit:str(r[im['unit']]),rate,amount:amt};if(oc!=null&&str(r[oc]))it.code=str(r[oc]);if(ocat!=null&&str(r[ocat]))it.cat=str(r[ocat]);if(om!=null&&num(r[om]))it.mrp=num(r[om]);
+        (items[inv]=items[inv]||[]).push(it);}}}
   const seen=new Set();
   for(let i=hi+1;i<repRows.length;i++){const r=repRows[i];if(!r)continue;
     const inv=str(r[pk(m,'invoice no.','invoice no','invoice number')]);if(!inv)continue;
@@ -689,7 +771,7 @@ const uTag=id=>uName(id)+(uPhone(id)?' ('+uPhone(id)+')':'');
 const allAsg=b=>[b.assignedTo,...(b.coAssigned||[])].filter(Boolean);
 const mineB=(b,u)=>b.assignedTo===u||(b.coAssigned||[]).includes(u);
 const nmList=b=>allAsg(b).map(uName).join(' + ');
-const RESET_OUT={doneBy:null,outcome:null,reason:null,returned:null,payMode:null,payDue:null,payNote:null,payAmt:null,partial:null,deliveredItems:null};
+const RESET_OUT={chq:null,doneBy:null,outcome:null,reason:null,returned:null,payMode:null,payDue:null,payNote:null,payAmt:null,partial:null,deliveredItems:null};
 function dayAgg(from,to){to=to||from;const multi=from!==to;
   const per={};const P=u=>per[u]||(per[u]={uid:u,n:0,gross:0,del:0,canN:0,can:0,pend:0,exp:0,expN:0,flags:0,part:0,by:{cash:0,online:0,cheque:0,later:0,none:0}});
   for(const b of Object.values(S.bills)){if(!b.deliveryDate||b.deliveryDate<from||b.deliveryDate>to||!b.assignedTo)continue;
@@ -731,6 +813,24 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 /* ---------- render engine ---------- */
 let rq=false;
 function schedule(){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;render()})}
+/* ---- ऑफलाइन / Sync पट्टी ---- */
+const qApi=()=>window.__q||null;
+const qPend=path=>{const q=qApi();return !!(q&&q.paths()[path])};
+window.__onQ=()=>schedule();
+addEventListener('online',()=>schedule());addEventListener('offline',()=>schedule());
+function syncBar(){const q=qApi();if(!q)return null;const n=q.count(),f=q.failed().length,off=!navigator.onLine;
+  if(!n&&!f&&!off)return null;
+  return h('div',{class:'card flat',id:'sync_bar',style:'border-color:'+(f?'var(--bad)':'var(--warn,#d97706)')+';display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
+    h('div',{class:'grow',style:'min-width:0'},
+      off?h('b',null,'📴 '+T('नेट नाही','No internet')):h('b',null,q.busy()?'🔄 '+T('पाठवत आहे…','Sending…'):'⏳ '+T('पाठवायचं बाकी','Waiting to send')),
+      n?h('div',{class:'small'},n+T(' नोंदी फोनवर सुरक्षित आहेत. नेट आलं की आपोआप जातील.',' entries are safe on this phone. They will be sent automatically when the net is back.')):off?h('div',{class:'small'},T('तुम्ही काम चालू ठेवा, नोंदी फोनवर साठवल्या जातील.','Keep working, entries will be saved on this phone.')):'',
+      f?h('div',{class:'small',style:'color:var(--bad);font-weight:700'},'⚠ '+f+T(' नोंदी सेव्ह झाल्या नाहीत',' entries could not be saved')):''),
+    n?h('button',{class:'btn sm primary',id:'sync_go',disabled:off||q.busy(),onclick:async()=>{await q.flush();toast(q.count()?T('काही नोंदी अजून बाकी','Some entries still pending'):T('सगळं पाठवलं ✅','All sent ✅'),!!q.count());schedule()}},'🔄 Sync'):'',
+    f?h('button',{class:'btn sm',id:'sync_fail',onclick:qFailSheet},T('बघा','View')):'')}
+function qFailSheet(){const q=qApi();openSheet('⚠ '+T('सेव्ह न झालेल्या नोंदी','Entries not saved'),(body,foot)=>{
+  body.append(h('div',{class:'small muted'},T('या नोंदी सर्व्हरने नाकारल्या (नेटमुळे नाही). त्या ॲपमध्ये पुन्हा कराव्या लागतील.','The server refused these (not a net problem). Please redo them in the app.')),
+    ...q.failed().map(x=>h('div',{class:'card flat small'},h('b',null,x.path||x.op),h('div',null,fmtDT(x.at)),h('div',{style:'color:var(--bad)'},x.err))));
+  foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')),h('button',{class:'btn bad',id:'qf_clr',onclick:()=>{q.clearFailed();closeSheet();schedule()}},T('यादी साफ करा','Clear list')))})}
 function chrome(){
   $('#brandBox').replaceChildren(LANG==='en'?'Delivery Hisaab':'डिलिव्हरी हिशोब',h('small',null,LANG==='en'?'Bills · Returns · Expiry · Daily settlement':'बिलं · रिटर्न · एक्सपायरी · रोजचा हिशोब'));
   const b=$('#langBtn');b.textContent=LANG==='en'?'मराठी':'English';b.onclick=()=>setLang(LANG==='en'?'mr':'en');b.hidden=!LANG_SET;
@@ -753,21 +853,23 @@ function render(){
   if(S.err&&!S.ready.users){app.replaceChildren(h('div',{class:'card empty'},'डेटा मिळत नाही. नेट तपासा आणि पान पुन्हा उघडा.'));return}
   if(!S.ready.users){app.replaceChildren(h('div',{class:'empty'},'लोड होत आहे…'));return}
   if(ME){const u=S.users[ME.id];if(!u||u.active===false){logout(true)}else ME={...u}}
-  $('#meBox').replaceChildren(...(ME?[h('span',{class:'av'},String(ME.name||'?').trim().slice(0,1).toUpperCase()),h('div',null,h('div',null,ME.name),h('div',{class:'small'},ROLE[ME.role]+' · ',h('a',{href:'#',onclick:e=>{e.preventDefault();logout()}},'बाहेर पडा')))]:[]));
+  $('#meBox').replaceChildren(...(ME?[h('span',{class:'av'},String(ME.name||'?').trim().slice(0,1).toUpperCase()),h('div',null,h('div',null,ME.name),h('div',{class:'small'},ROLE[ME.role]+' · ',h('a',{href:'#',id:'my_pin',onclick:e=>{e.preventDefault();myPinSheet()}},'🔑 '+(isOwnerAdm()?T('पासवर्ड','Password'):'PIN')),' · ',h('a',{href:'#',onclick:e=>{e.preventDefault();logout()}},'बाहेर पडा')))]:[]));
   if(!ME){$('#navBox').replaceChildren();app.replaceChildren(loginView());return}
+  if(sessGuard())return;
   ensureSubs();const tabs=tabsFor();if(!tabs.some(t=>t[0]===V.tab))V.tab=tabs[0][0];
   $('#navBox').replaceChildren(tabs.length>1?h('nav',{class:'nav','aria-label':'विभाग'},tabs.map(t=>h('button',{'aria-current':String(V.tab===t[0]),onclick:()=>{V.tab=t[0];schedule()}},TABIC[t[0]]?h('span',{class:'ti'},TABIC[t[0]]):'',t[1],navBadge(t[0])))):'');
-  const views={sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
+  const views={rchk:rcView,task:taskView,sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
   const banner=S.canWrite===false?h('div',{class:'card flat',style:'border-color:var(--warn)'},'तुम्हाला फक्त पाहता येईल. एंट्री सेव्ह करण्यासाठी ॲडमिनने तुम्हाला वापरण्याची परवानगी द्यावी लागेल.'):null;
   const roBan=RO()?h('div',{class:'card flat',id:'ro_ban',style:'border-color:var(--accent)'},'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.'):null;
-  app.replaceChildren(...[banner,roBan,views[V.tab]()].filter(Boolean));
+  app.replaceChildren(...[banner,roBan,syncBar(),verBanner(),views[V.tab]()].filter(Boolean));
   runCU();if(V.tab!==LASTTAB){LASTTAB=V.tab;app.classList.add('enter');clearTimeout(window.__enT);window.__enT=setTimeout(()=>app.classList.remove('enter'),700)}
   if(keep){const el=document.getElementById(keep.id);if(el){el.focus();try{if(keep.s!=null)el.setSelectionRange(keep.s,keep.e)}catch(_){}}}
 }
-const TABIC={hv:'🤝',hvj:'🤝',sett:'✅',coll:'💸',vchk:'🔍',collj:'💸',dash:'📊',bills:'🧾',settle:'💰',exp:'📦',lists:'📋',today:'🚚',day:'🧮',sales:'📝'};
+const TABIC={rchk:'🏬',task:'📌',hv:'🤝',hvj:'🤝',sett:'✅',coll:'💸',vchk:'🔍',collj:'💸',dash:'📊',bills:'🧾',settle:'💰',exp:'📦',lists:'📋',today:'🚚',day:'🧮',sales:'📝'};
 let LASTTAB=null;
 function navBadge(k){let n=0;
   if(k==='dash')n=apprItems().filter(x=>x.status==='pending').length;
+  else if(k==='task')n=tAll().filter(t=>tMine(t)&&tOpen(t)).length+(isAdm()?tAll().filter(t=>tWaitChk(t)&&tCanCheck(t)&&t.to!==ME.id).length:0);
   else if(k==='collj')n=myWork().length;
   else if(k==='hv')n=HV().filter(d=>d.st==='sent').length;
   else if(k==='hvj')n=myHv().filter(d=>d.st==='sent').length;
@@ -775,10 +877,10 @@ function navBadge(k){let n=0;
   return n?h('span',{class:'nb'+(k==='coll'?' amb':'')},n>99?'99+':String(n)):''}
 function runCU(){document.querySelectorAll('.cu[data-to]').forEach((el,i)=>{const to=el.dataset.to;if(!/^\d+$/.test(to))return;const key='cu|'+V.tab+'|'+i+'|'+to;if(CHSEEN.has(key))return;CHSEEN.add(key);const n=+to;if(n<2)return;const t0=performance.now();const f=t=>{const p=Math.min(1,(t-t0)/700);el.textContent=String(Math.round(n*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(f)};el.textContent='0';requestAnimationFrame(f)})}
 function tabsFor(){
-  if(isAdm())return[['dash',T('डॅशबोर्ड','Dashboard')],['bills',T('बिलं','Bills')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
-  if(ME.role==='delivery')return[['today','आजची बिलं'],['hvj',T('बिल स्वीकृती','Accept bills')],['day','दिवसाचा हिशोब'],...(myWork().length?[['collj',T('वसुली','Collection')]]:[])];
-  if(ME.role==='sales')return[['sales','एक्सपायरी नोंद']];
-  return[['dash','डॅशबोर्ड']];
+  if(isAdm())return[['dash',T('डॅशबोर्ड','Dashboard')],['task','Tasks'],['bills',T('बिलं','Bills')],['rchk',T('माल तपासणी','Goods check')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
+  if(ME.role==='delivery')return[['today','आजची बिलं'],['task',T('माझे Tasks','My tasks')],['hvj',T('बिल स्वीकृती','Accept bills')],['day','दिवसाचा हिशोब'],...(myWork().length?[['collj',T('वसुली','Collection')]]:[])];
+  if(ME.role==='sales')return[['sales','एक्सपायरी नोंद'],['task',T('माझे Tasks','My tasks')]];
+  return[['dash','डॅशबोर्ड'],['task',T('माझे Tasks','My tasks')]];
 }
 
 /* ================= सेटल · मंजुऱ्या · वसुली · व्यापार तपासणी ================= */
@@ -796,6 +898,7 @@ const PERMS=[ /* key, मराठी, English, locked, default(sub allowed) */
  ['manual','सब ॲडमिनने हाताने बिल थेट जोडणे (बंद = ॲडमिनची मंजुरी लागते)','Sub Admin adds manual bill directly (off = Admin approval needed)',0,false],
  ['expSub','सब ॲडमिनने एक्सपायरी क्लेम / गोडाऊन स्टेटस बदलणे','Sub Admin changes expiry claim / godown status',0,true],
  ['vy','सब ॲडमिनने व्यापार तपासणी फाईल अपलोड करणे','Sub Admin uploads Vyapar check file',0,true],
+ ['task','सब ॲडमिनने डिलिव्हरीवाले आणि सेल्समनला Task देणे','Sub Admin gives tasks to delivery staff and salesmen',0,true],
  ['expQ','सब ॲडमिनने "एक्सपायरी आहे का?" प्रश्न चालू/बंद करणे','Sub Admin turns the expiry question on/off',0,true]];
 const permOn=k=>{const d=PERMS.find(x=>x[0]===k);const v=PERM()[k];return v==null?!!(d&&d[4]):v===true};
 const canDo=k=>isMain()||(!!ME&&ME.role==='sub'&&permOn(k));
@@ -815,10 +918,11 @@ const daysSince=ms=>ms?Math.max(0,Math.floor((Date.now()-ms)/864e5)):0;
 const unsettled=()=>Object.values(S.bills).filter(b=>!b.settled);
 let SUBD={};
 function ensureSubs(){if(!db||!ME)return;
-  if(isAdm()&&!SUBD.a){SUBD.a=1;['appr','vy','coll','hv'].forEach(c=>subscribe(c,false));hvPurgeDaily()}
+  if(isAdm()&&!SUBD.a){SUBD.a=1;['appr','vy','coll','hv'].forEach(c=>subscribe(c,false));subscribe('rchk',true);if(isMain())subscribe('pinlog',false);hvPurgeDaily()}
   if(ME.role==='delivery'&&!SUBD.d){SUBD.d=1;subscribe('coll',false);subscribe('hv',false)}}
 /* ---- सेटल तपासणी: चार गोष्टी ---- */
 function settleCheck(b){const why=[];
+  if(S.chg&&S.chg[b.id]&&S.chg[b.id].status==='pending')why.push({k:'chg',t:T('बदलाची मंजुरी बाकी','Change approval pending')});
   if(!b.outcome)why.push({k:'del',t:T('डिलिव्हरी बाकी','Delivery pending')});
   if(b.outcome==='delivered'){const d=dueOf(b);if(d>0)why.push({k:'pay',t:T('पेमेंट बाकी ','Payment pending ')+inr(d)})}
   const ex=Object.values(S.exp).filter(e=>e.kind==='collected'&&e.billId===b.id);
@@ -868,11 +972,11 @@ async function retRecvSet(b,on){return wrU('bills',b.id,{retRecv:on?{at:Date.now
 const APT=()=>({settle:['✅',T('सेटल रिक्वेस्ट','Settle request')],manual:['✍️',T('हाताने बिल','Manual bill')],change:['🔁',T('डिलिव्हरी/कॅन्सल बदल','Delivery/cancel change')]});
 function apprItems(){const L=[];
   Object.values(S.appr||{}).forEach(a=>L.push({src:'appr',id:a.id,type:a.type,title:a.party||'',sub:a.inv||'',amt:a.amount,by:a.reqByName,at:a.reqAt||0,status:a.status,decBy:a.decByName,decAt:a.decAt,decRole:a.decRole,decNote:a.decNote,note:a.note,raw:a}));
-  Object.values(S.chg||{}).forEach(c=>L.push({src:'chg',id:c.billId||c.id,type:'change',title:c.party||'',sub:c.inv||'',by:c.byName,at:c.at||0,status:c.status==='pending'?'pending':c.status==='rejected'?'rejected':'approved',decBy:c.approvedByName,decAt:c.approvedAt,decRole:c.approverRole,note:c.reason,raw:c}));
+  Object.values(S.chg||{}).forEach(c=>L.push({src:'chg',id:c.billId||c.id,type:'change',title:c.party||'',sub:c.inv||'',by:c.byName,at:c.at||0,status:c.status==='pending'?'pending':c.status==='rejected'?'rejected':'approved',decBy:c.approvedByName,decAt:c.approvedAt,decRole:c.approverRole,decNote:c.rejNote||'',note:(c.to?chgLbl(c.from)+' → '+chgLbl(c.to.patch)+' · ':'')+(c.reason||''),raw:c}));
   return L.sort((a,b)=>b.at-a.at)}
 const canDecide=x=>x.type==='change'?canApproveChg():isMain();
 async function apprApprove(x){
-  if(x.type==='change'){return wr('chg',x.id,{status:'approved',approvedByName:ME.name},'मंजूर: '+x.title)}
+  if(x.type==='change'){return approveChg(x.raw)}
   if(x.type==='settle'){const b=S.bills[x.raw.billId];if(!b){toast(T('बिल सापडलं नाही','Bill not found'),true);return}
     const c=settleCheck(b);if(!c.ok){blockPopup(b,c);return}
     if(!(await doSettle(b,x.raw.note)))return;
@@ -884,7 +988,7 @@ async function apprApprove(x){
     for(const it of bill.items||[]){const nk=norm(it.name);if(!have.has(nk)){have.add(nk);const sid=newId('skus');if(await wr('skus',sid,{name:it.name,active:true}))S.skus[sid]={id:sid,name:it.name,active:true}}}
     if(await wr('appr',x.id,{status:'approved',decByName:ME.name,decNote:'',decAt:Date.now(),decRole:'main'},'मंजूर'))toast(T('बिल जोडलं ✅','Bill added ✅'))}}
 function apprReject(x){
-  if(x.type==='change'){wr('chg',x.id,{status:'rejected',approvedByName:ME.name},'नाकारलं: '+x.title);return}
+  if(x.type==='change'){rejectChg(x.raw);return}
   noteSheet(T('नाकारा: ','Reject: ')+x.title,T('कारण','Reason'),false,async r=>wr('appr',x.id,{status:'rejected',decByName:ME.name,decNote:r,decAt:Date.now(),decRole:'main'},'नाकारलं'),T('✕ नाकारा','✕ Reject'))}
 
 /* ---- मंजुरीची माहिती (रांगेवर दाबल्यावर) ---- */
@@ -895,9 +999,11 @@ function apprDetail(x){
     body.append(h('div',{class:'card flat',id:'apd_req'},h('b',null,'✋ '+T('रिक्वेस्ट','Request')),
       kv(T('प्रकार','Type'),(APT()[x.type]||['',x.type])[1]),kv(T('कोणी केली','Requested by'),x.by||'—'),kv(T('कधी','When'),fmtDT(x.at)+(x.status==='pending'&&daysSince(x.at)?' · '+daysSince(x.at)+T(' दिवसांपासून',' day(s) ago'):'')),
       x.note?h('div',{style:'margin-top:6px'},h('div',{class:'small muted'},x.type==='change'?T('बदलाचं कारण','Reason for change'):T('शेरा','Remark')),h('div',{style:'font-weight:600',id:'apd_note'},'📝 '+x.note)):'',
+      x.type==='change'&&raw.to?h('div',{class:'small muted',style:'margin-top:4px'},T('मंजूर केल्यास ही नवी स्थिती बिलावर आपोआप लागू होईल. बिल पुन्हा उघडायची गरज नाही.','If approved, the new status is applied to the bill automatically. No need to reopen the bill.')):
       x.type==='change'?h('div',{class:'small muted',style:'margin-top:4px'},T('मंजूर केल्यास डिलिव्हरीवाला या बिलाची डिलिव्हरी/कॅन्सल नोंद पुन्हा बदलू शकेल.','If approved, the delivery person can change this bill\'s delivery/cancel entry again.')):'',
       x.type==='settle'?h('div',{class:'small muted',style:'margin-top:4px'},T('मंजूर केल्यास बिल कायमचं सेटल होईल.','If approved, the bill will be settled permanently.')):'',
       x.type==='manual'?h('div',{class:'small muted',style:'margin-top:4px'},T('मंजूर केल्यास हे बिल ॲपमध्ये जोडलं जाईल; नाकारल्यास जोडलं जाणार नाही.','If approved this bill is added to the app; if rejected it is not added.')):''),
+    x.type==='change'&&raw.to?chgBox(raw,kv):'',
     bl?h('div',{class:'card flat',id:'apd_bill'},h('b',null,'🧾 '+T('बिलाची माहिती','Bill details')),
       kv(T('दुकान','Shop'),bl.party),kv(T('बिल नंबर','Bill no.'),bl.inv),kv(T('बिल तारीख','Bill date'),fmtD(bl.date)),kv(T('बिल रक्कम','Bill amount'),inr(num(bl.total))),
       x.type!=='manual'?[kv(T('डिलिव्हरी तारीख','Delivery date'),fmtD(bl.deliveryDate)),kv(T('डिलिव्हरीवाला','Delivery person'),nmList(bl)),
@@ -1710,7 +1816,7 @@ function dashView(){
   const rows=Object.values(per).sort((a,b)=>uName(a.uid).localeCompare(uName(b.uid)));
   return h('div',{style:'display:contents'},
     h('h2',null,'डॅशबोर्ड'),h('div',{class:'card flat'},rangePick('date')),
-    apprCard(R),hvDashCard(),
+    pinBanner(),apprCard(R),taskDashCard(),h('button',{class:'btn',id:'mr_open',style:'align-self:flex-start',onclick:monthSheet},'📅 '+T('डिलिव्हरीवाल्यांचा महिन्याचा रिपोर्ट','Monthly delivery report')),shopGapCard(),hvDashCard(),
     admBillsCard(R),
     byDelCard(Object.values(S.bills).filter(b=>inR(b.deliveryDate,R)&&b.assignedTo),'adm'),
     h('div',{class:'hero '+(t.n&&(t.del+t.canN)/t.n<.4?'hl0':t.n&&(t.del+t.canN)/t.n<.8?'hm':'hg'),id:'hero'},
@@ -1798,21 +1904,21 @@ function billsView(){
   const all=Object.values(S.bills).filter(b=>R.all||inAny(b,bsel,R));
   const flt={settled:b=>!!b.settled,unsettled:b=>!b.settled,all:()=>true,un:b=>!b.assignedTo,pend:b=>b.assignedTo&&b.outcome!=='delivered'&&b.outcome!=='cancelled',done:b=>b.outcome==='delivered',can:b=>b.outcome==='cancelled',noshop:b=>!b.shopId};
   let list=all.filter(flt[V.fil]||flt.all);
-  if(V.q){const q=norm(V.q);list=list.filter(b=>norm(b.party+' '+b.inv).includes(q))}
+  if(V.q){const q=norm(V.q);list=list.filter(b=>norm(b.party+' '+b.inv).includes(q)||(b.items||[]).some(x=>norm(x.name+' '+(x.code||'')).includes(q)))}
   const plan=routePlan();
   if(V.rsort)list.sort((a,b)=>(plan.serial[bKey(a)]??1e6)-(plan.serial[bKey(b)]??1e6)||a.party.localeCompare(b.party));
   else list.sort((a,b)=>fld(b).localeCompare(fld(a))||b.inv.localeCompare(a.inv));
   const shown=list.slice(0,200);
   const cnt=k=>all.filter(flt[k]).length;
   return h('div',{style:'display:contents'},
-    h('div',{class:'row sb'},h('h2',null,'बिलं'),h('div',{class:'row'},h('button',{class:'btn primary',id:'pdf_open',onclick:openPdfImport},'📄 बिल PDF अपलोड'),h('button',{class:'btn',id:'mb_open',onclick:manualBillSheet},'✍️ हाताने बिल जोडा'),h('button',{class:'btn primary',id:'xl_open',onclick:openImport},'📊 व्यापार Excel अपलोड'))),
+    h('div',{class:'row sb'},h('h2',null,'बिलं'),h('div',{class:'row'},h('button',{class:'btn primary',id:'pdf_open',onclick:openPdfImport},'📄 बिल PDF अपलोड'),h('button',{class:'btn',id:'mb_open',onclick:manualBillSheet},'✍️ हाताने बिल जोडा'),h('button',{class:'btn',id:'pd_open',onclick:()=>pdSheet()},'📦 Pick / 🚚 Dispatch'),isAdm()&&!RO()?h('button',{class:'btn',id:'al_open',onclick:autoLinkSheet},'🔗 '+T('दुकान आपोआप जोडा','Auto-link shops')):'',h('button',{class:'btn primary',id:'xl_open',onclick:openImport},'📊 व्यापार Excel अपलोड'))),
     h('div',{class:'card'},h('div',{class:'row'},
       h('div',{style:'flex-basis:100%;display:flex;flex-direction:column;gap:8px;min-width:0'},
         h('div',{class:'small muted'},L2('कोणत्या तारखेवरून (एक किंवा जास्त निवडा):','Filter by date (select one or more):')),dtChecks('bt','bts',['del','bill','upload'],['bill'],()=>{V.sel.clear();schedule()}),
         rangePick('bd',false,true,'all')),
       h('button',{class:'btn sm',id:'rsort','aria-pressed':String(!!V.rsort),onclick:()=>{V.rsort=!V.rsort;schedule()}},V.rsort?'✓ रूट क्रम':'रूट क्रमाने लावा'),
       h('div',{class:'chips grow'},[['all','सर्व'],['un','नेमायची'],['pend','बाकी'],['done','डिलिव्हर्ड'],['can','कॅन्सल'],['noshop','दुकान ठरायचं'],['unsettled',T('सेटल नाही','Not settled')],['settled','✅ '+T('सेटल','Settled')]].map(([k,l])=>h('button',{class:'chip','aria-pressed':String(V.fil===k),onclick:()=>{V.fil=k;schedule()}},l+' '+cnt(k)))),
-      h('input',{id:'bq',placeholder:'दुकान किंवा बिल नंबर शोधा',value:V.q,oninput:e=>{V.q=e.target.value;schedule()},style:'max-width:260px'}))),
+      h('input',{id:'bq',placeholder:T('दुकान, बिल नंबर किंवा SKU शोधा','Search shop, bill no. or SKU'),value:V.q,oninput:e=>{V.q=e.target.value;schedule()},style:'max-width:260px'}))),
     shown.length?h('div',{class:'card'},h('div',{class:'tblw'},h('table',null,
       h('thead',null,h('tr',null,[h('th',null,''),h('th',null,'बिल तारीख'),h('th',null,'अपलोड तारीख'),h('th',null,'बिल'),h('th',null,'क्रम'),h('th',null,'दुकान'),h('th',{class:'r'},'रक्कम'),h('th',null,'डिलिव्हरी'),h('th',null,'स्थिती')])),
       h('tbody',null,shown.map(b=>h('tr',{class:'clk',onclick:e=>{if(e.target.tagName==='INPUT')return;billSheet(b.id)}},
@@ -1868,19 +1974,21 @@ function billSheet(id){
     const b=S.bills[id];if(!b){closeSheet();return}
     const ds=deliverers();
     body.append(h('div',{class:'row sb'},h('div',null,h('b',null,b.party),h('div',{class:'small muted'},fmtD(b.date)+' · '+b.pay)),h('div',{class:'num',style:'font-size:1.3rem;font-weight:700'},inr(b.total))),
-      h('label',{class:'f'},'दुकान (यादीतून)',shopSelect(b.shopId,async v=>{await wr('bills',id,{shopId:v||null},'दुकान ठरवले');draw()},RO())),
+      isAdm()?h('label',{class:'f'},'दुकान (यादीतून)',shopSelect(b.shopId,async v=>{if((v||null)===(b.shopId||null))return;const sn=v&&S.shops[v]?S.shops[v].name:'—';await wr('bills',id,{shopId:v||null},'दुकान ठरवले: '+sn);draw()},!!b.outcome&&!isMain())):'',
       h('div',{class:'fields'},
         asgGroup(allAsg(b),async(uid,on)=>{let l=allAsg(b);if(on){if(l.length>=10){toast('एका बिलाला जास्तीत जास्त १० डिलिव्हरीवाले',true);draw();return}l=[...l,uid]}else l=l.filter(x=>x!==uid);
           await wr('bills',id,{assignedTo:l[0]||null,coAssigned:l.slice(1),deliveryDate:b.deliveryDate||today()},'डिलिव्हरीवाले: '+(l.map(uName).join(' + ')||'—'));draw()},RO()&&!!b.outcome,'bs_c_'),
         h('label',{class:'f'},'तारीख',h('input',{id:'bs_d',type:'date',disabled:RO()&&!!b.outcome,value:b.deliveryDate||'',onchange:async e=>{await wr('bills',id,{deliveryDate:e.target.value||null},'तारीख बदलली')}}))),
       !b.outcome&&!b.assignedTo&&shopRisk(b).breach?h('div',{class:'card flat',id:'risk_ban',style:'border-color:var(--bad);color:var(--bad);font-weight:600'},riskTxt(shopRisk(b))):'',
       b.doneBy?h('div',{class:'pill',id:'bs_by',style:'align-self:flex-start'},tx('डिलिव्हर/अपडेट केलं:')+' '+uTag(b.doneBy)):'',
+      S.chg[id]&&S.chg[id].status==='pending'?h('div',{class:'card flat',id:'bs_chgp',style:'border-color:var(--warn,#d97706)'},h('b',null,'⏳ '+T('बदलाची मंजुरी बाकी (Approval pending)','Approval pending')),h('div',{class:'small'},chgLbl(S.chg[id].from)+(S.chg[id].to?' → '+chgLbl(S.chg[id].to.patch):'')+' · '+(S.chg[id].byName||'')+' · '+(S.chg[id].reason||''))):'',
       h('div',null,pillOut(b),b.signed?h('span',{class:'pill',style:'margin-left:8px'},'सही बिल मिळाले'):'',b.reason?h('span',{class:'pill mute',style:'margin-left:8px'},b.reason):''),
+      b.chq&&b.outcome==='delivered'?h('div',{class:'card flat',id:'bs_chq'},'🧾 '+T('चेक ','Cheque ')+(b.chq.no||'')+(b.chq.bank?' · '+b.chq.bank:'')+(b.chq.date?' · '+fmtD(b.chq.date):''),b.chq.img?h('div',null,h('a',{href:window.__blob(b.chq.img),target:'_blank',rel:'noopener'},h('img',{src:window.__blob(b.chq.img),alt:'cheque',style:'max-width:100%;max-height:160px;border-radius:8px;margin-top:4px'}))):''):'',
       b.outcome==='delivered'&&b.payMode?h('div',null,h('span',{class:'pill'},payLbl(b.payMode)+(b.payDue?' · '+fmtD(b.payDue):'')),b.partial?h('span',{class:'pill warn',style:'margin-left:8px'},tx('अर्धवट · वसूल')+' '+inr(billAmt(b))):'',b.payNote?h('div',{class:'small muted'},b.payNote):''):'',
       b.returned&&b.returned.length?h('div',null,h('h3',null,'परत आलेला माल'),b.returned.map(x=>h('div',{class:'small'},x.name+' × '+x.qty))):'',
       isAdm()?settleBox(b,draw):'',
-      h('h3',null,'प्रोडक्ट'),
-      h('div',{class:'tblw'},h('table',null,h('thead',null,h('tr',null,['प्रोडक्ट','नग','रेट','रक्कम'].map((x,i)=>h('th',{class:i?'r':''},x)))),h('tbody',null,b.items.map(x=>h('tr',null,h('td',null,x.name),h('td',{class:'r'},x.qty+' '+x.unit),h('td',{class:'r'},x.rate),h('td',{class:'r'},inr(x.amount))))))),
+      h('div',{class:'row sb',style:'gap:8px;margin-top:6px'},h('h3',{style:'margin:0'},'📦 '+T('प्रोडक्ट','Products')),h('button',{class:'btn sm',id:'bs_shopb',onclick:()=>shopBillsSheet(b)},'🏪 '+T('या दुकानाची सगळी बिलं','All bills of this shop'))),
+      (b.items||[]).length?itemsTbl(b):h('div',{class:'small muted'},T('प्रोडक्ट ओळी नाहीत','No product lines')),
       b.hist&&b.hist.length?h('div',{class:'small muted'},'बदल: '+b.hist.slice(-4).map(x=>x.w+' ('+x.by+')').join(' → ')):'');
     foot.append(isAdm()&&!RO()&&!b.settled?delBtn('🗑 हे बिल काढा',[id],'one_del'):'',b.outcome&&!RO()&&!b.settled?h('button',{class:'btn',onclick:async()=>{await wr('bills',id,{...RESET_OUT,signed:false},'स्थिती रिसेट');draw()}},'स्थिती रिसेट करा'):'');
   });
@@ -1889,6 +1997,593 @@ function shopSelect(cur,onPick,dis){
   const shops=Object.values(S.shops).filter(s=>s.active!==false).sort((a,b)=>a.name.localeCompare(b.name));
   return h('select',{disabled:!!dis,onchange:e=>onPick(e.target.value)},h('option',{value:''},'— निवडा —'),shops.map(s=>h('option',{value:s.id,selected:s.id===cur},shopLabel(s))));
 }
+
+/* ================= Tasks: ॲडमिन/सब ॲडमिन → स्टाफ ================= */
+const TPRI=()=>({hi:['🔴',T('लगेच','Urgent')],mid:['🟡',T('सामान्य','Normal')],lo:['🟢',T('वेळ आहे','Low')]});
+const TST=()=>({todo:['⏳',T('बाकी','To do'),'warn'],doing:['🔄',T('चालू आहे','In progress'),''],done:['✅',T('पूर्ण','Done'),'good'],fail:['❌',T('होऊ शकलं नाही','Could not do'),'bad']});
+const tUsers=()=>Object.values(S.users).filter(u=>u.active!==false&&u.id!==(ME&&ME.id));
+const canGiveTask=()=>isMain()||(!!ME&&ME.role==='sub'&&permOn('task'));
+const canTaskTo=u=>!!u&&(isMain()?u.id!==ME.id:(ME.role==='sub'&&permOn('task')&&['delivery','sales'].includes(u.role)));
+const tDueMs=t=>t.due?Date.parse(t.due+'T'+(t.dueT||'23:59')+':00'):0;
+const tOpen=t=>t.status!=='done'&&t.status!=='fail';
+const tLate=t=>tOpen(t)&&t.due&&tDueMs(t)<Date.now();
+const tWaitChk=t=>!tOpen(t)&&!t.verified;
+const tMine=t=>!!ME&&t.to===ME.id;
+const tCanCheck=t=>!!ME&&(isMain()||t.by===ME.id);
+const tAll=()=>Object.values(S.task||{}).filter(t=>!t.deleted);
+const tSort=l=>l.sort((a,b)=>(tOpen(b)-tOpen(a))||((a.due?tDueMs(a):9e15)-(b.due?tDueMs(b):9e15))||((b.at||0)-(a.at||0)));
+function tLog(t,kind,text,photo){return[...(t.log||[]).slice(-60),{k:kind,t:text||'',by:ME.id,name:ME.name,at:Date.now(),...(photo?{p:photo}:{})}]}
+async function tWr(t,patch,kind,text,photo){const cur=S.task[t.id]||t;return wr('task',t.id,{...patch,log:tLog(cur,kind,text,photo)})}
+const TKIND=()=>({new:T('दिला','Given'),start:T('सुरू केलं','Started'),done:T('पूर्ण केलं','Marked done'),fail:T('होऊ शकलं नाही','Could not do'),ok:T('मान्य केलं ✓','Accepted ✓'),back:T('परत पाठवलं','Sent back'),note:T('शेरा','Remark'),edit:T('बदल','Edited'),del:T('काढला','Removed')});
+function tPill(t){const s=TST()[t.status]||TST().todo;return h('span',{class:'pill '+s[2]},s[0]+' '+s[1])}
+function tRow(t){const late=tLate(t),p=TPRI()[t.pri||'mid'];
+  return h('div',{class:'apr '+(late?'pend':tOpen(t)?'':'approved'),id:'tk_'+t.id,style:'cursor:pointer',onclick:()=>taskSheet(t.id)},
+    h('div',{class:'row sb',style:'gap:8px;align-items:flex-start'},
+      h('div',{class:'grow',style:'min-width:0'},h('div',null,p[0]+' ',h('b',null,t.title)),
+        h('div',{class:'small muted'},(tMine(t)?T('दिला: ','From: ')+(t.byName||''):T('कोणाला: ','To: ')+uName(t.to)+' ('+(ROLE[(S.users[t.to]||{}).role]||'')+')')+(t.due?' · '+T('कधीपर्यंत: ','Due: ')+fmtD(t.due)+(t.dueT?' '+t.dueT:''):'')+(t.rid?' · 🔁':'')),
+        late?h('div',{class:'small',style:'color:var(--bad);font-weight:700'},'⚠ '+T('वेळ उलटून गेली','Overdue')):'',
+        tWaitChk(t)?h('div',{class:'small',style:'color:var(--warn,#d97706);font-weight:700'},'👀 '+T('तपासणी बाकी','Waiting for check')):t.verified?h('div',{class:'small',style:'color:var(--good)'},'✓ '+T('मान्य: ','Accepted: ')+t.verified.name):''),
+      tPill(t)))}
+/* ---- नवीन task ---- */
+function taskNewSheet(pre){
+  if(!canGiveTask()){toast(T('Task देण्याची परवानगी नाही','No permission to give tasks'),true);return}
+  const st={title:'',note:'',to:pre&&pre.to?[pre.to]:[],due:today(),dueT:'',pri:'mid',bill:pre&&pre.bill||'',shop:'',recur:false,noSun:true};
+  openSheet('➕ '+T('नवीन Task','New task'),(body,foot,draw)=>{
+    const us=tUsers().filter(canTaskTo),grp={};us.forEach(u=>(grp[u.role]=grp[u.role]||[]).push(u));
+    const allIn=r=>grp[r].every(u=>st.to.includes(u.id));
+    body.append(h('label',{class:'f'},h('b',null,T('काम काय आहे? *','What is the task? *')),h('input',{id:'tn_t',maxlength:150,value:st.title,placeholder:T('उदा. Ram Stores कडून ₹5,000 चेक आणा','e.g. Collect ₹5,000 cheque from Ram Stores'),oninput:e=>st.title=e.target.value})),
+      h('label',{class:'f'},T('जास्त माहिती (ऐच्छिक)','More details (optional)'),h('textarea',{id:'tn_n',rows:2,maxlength:600,oninput:e=>st.note=e.target.value},st.note)),
+      h('h3',null,T('कोणाला? *','To whom? *')),
+      us.length?h('div',null,Object.keys(grp).map(r=>h('div',{class:'card flat',style:'margin:4px 0'},h('label',{class:'row',style:'gap:8px;font-weight:700'},h('input',{type:'checkbox',id:'tn_all_'+r,checked:allIn(r),onchange:e=>{const ids=grp[r].map(u=>u.id);st.to=e.target.checked?[...new Set([...st.to,...ids])]:st.to.filter(x=>!ids.includes(x));draw()}}),T('सगळे ','All ')+ROLE[r]),
+        grp[r].map(u=>h('label',{class:'row',style:'gap:8px;padding:2px 0 2px 18px'},h('input',{type:'checkbox',id:'tn_u_'+u.id,checked:st.to.includes(u.id),onchange:e=>{st.to=e.target.checked?[...st.to,u.id]:st.to.filter(x=>x!==u.id);draw()}}),u.name+(u.phone?' ('+u.phone+')':'')))))):h('div',{class:'small muted'},T('कोणी स्टाफ नाही','No staff found')),
+      h('div',{class:'fields'},
+        h('label',{class:'f'},T('कधीपर्यंत (तारीख)','Due date'),h('input',{id:'tn_d',type:'date',value:st.due,onchange:e=>st.due=e.target.value})),
+        h('label',{class:'f'},T('वेळ (ऐच्छिक)','Time (optional)'),h('input',{id:'tn_tm',type:'time',value:st.dueT,onchange:e=>st.dueT=e.target.value}))),
+      h('h3',null,T('प्राधान्य','Priority')),
+      h('div',{class:'chips'},Object.entries(TPRI()).map(([k,v])=>h('button',{class:'chip',id:'tn_p_'+k,'aria-pressed':String(st.pri===k),onclick:()=>{st.pri=k;draw()}},v[0]+' '+v[1]))),
+      h('label',{class:'f'},T('बिल जोडा (ऐच्छिक)','Link a bill (optional)'),h('input',{id:'tn_b',list:'tn_bl',value:st.bill,placeholder:T('बिल नंबर','Bill no.'),oninput:e=>st.bill=e.target.value}),
+        h('datalist',{id:'tn_bl'},Object.values(S.bills).filter(b=>!b.settled).slice(0,400).map(b=>h('option',{value:b.inv},b.party+' · '+inr(b.total))))),
+      h('label',{class:'f'},T('किंवा दुकान जोडा (ऐच्छिक)','Or link a shop (optional)'),shopSelect(st.shop,v=>{st.shop=v})),
+      isMain()?h('label',{class:'row',style:'gap:8px;margin-top:8px'},h('input',{type:'checkbox',id:'tn_r',checked:st.recur,onchange:e=>{st.recur=e.target.checked;draw()}}),'🔁 '+T('हे रोजचं काम आहे (रोज आपोआप task तयार होईल)','This is a daily task (created automatically every day)')):'',
+      st.recur?h('label',{class:'row',style:'gap:8px;padding-left:18px'},h('input',{type:'checkbox',id:'tn_ns',checked:st.noSun,onchange:e=>st.noSun=e.target.checked}),T('रविवारी नको','Skip Sundays')):'');
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'tn_go',onclick:async function(){
+      if(!st.title.trim()){toast(T('काम लिहा','Write the task'),true);return}
+      if(!st.to.length){toast(T('किमान एक व्यक्ती निवडा','Choose at least one person'),true);return}
+      const bl=st.bill.trim()?Object.values(S.bills).find(b=>b.inv===st.bill.trim()):null;
+      if(st.bill.trim()&&!bl){toast(T('हा बिल नंबर सापडला नाही','Bill number not found'),true);return}
+      this.disabled=true;
+      if(st.recur){const rid=newId('taskr');
+        const ok=await wr('taskr',rid,{title:st.title.trim(),note:st.note.trim(),to:st.to,pri:st.pri,dueT:st.dueT||'',noSun:!!st.noSun,active:true,by:ME.id,byName:ME.name,at:Date.now()},'रोजचं task बनवलं');
+        if(ok){closeSheet();toast(T('रोजचं task सेट झालं 🔁','Daily task set 🔁'));GENT=0;schedule()}else this.disabled=false;return}
+      const grpId=newId('task');let n=0;
+      for(const uid of st.to){const id=newId('task');
+        const doc={grp:grpId,title:st.title.trim(),note:st.note.trim(),to:uid,due:st.due||'',dueT:st.dueT||'',pri:st.pri,billId:bl?bl.id:null,inv:bl?bl.inv:null,shopId:st.shop||(bl&&bl.shopId)||null,status:'todo',by:ME.id,byName:ME.name,byRole:ME.role,at:Date.now(),date:today(),log:[{k:'new',t:'',by:ME.id,name:ME.name,at:Date.now()}]};
+        if(await wr('task',id,doc))n++}
+      closeSheet();toast(n+T(' जणांना task दिला ✅',' task(s) given ✅'));schedule()}},'✓ '+T('Task द्या','Give task')));
+  });
+}
+/* ---- रोजची कामं: रोज आपोआप task ---- */
+let GENT=0;const GENS=new Set();
+async function genRecur(){
+  if(!ME||!S.ready.task||!S.ready.taskr||Date.now()-GENT<60000)return;GENT=Date.now();
+  const d=today(),sun=new Date(d+'T12:00:00').getDay()===0;
+  for(const r of Object.values(S.taskr||{})){if(!r.active||(r.noSun&&sun)||(r.from&&r.from>d))continue;
+    for(const uid of r.to||[]){if(!(isMain()||uid===ME.id))continue;const u=S.users[uid];if(!u||u.active===false)continue;
+      const id='r_'+r.id+'_'+uid+'_'+d.replace(/-/g,'');if(S.task[id]||GENS.has(id))continue;GENS.add(id);
+      await wr('task',id,{grp:'r_'+r.id+'_'+d,rid:r.id,title:r.title,note:r.note||'',to:uid,due:d,dueT:r.dueT||'',pri:r.pri||'mid',billId:null,shopId:null,status:'todo',by:r.by,byName:r.byName,byRole:'main',at:Date.now(),date:d,log:[{k:'new',t:'🔁',by:r.by,name:r.byName,at:Date.now()}]})}}}
+function recurSheet(){
+  openSheet('🔁 '+T('रोजची कामं','Daily tasks'),(body,foot,draw)=>{
+    const l=Object.values(S.taskr||{}).sort((a,b)=>(b.at||0)-(a.at||0));
+    body.append(h('div',{class:'small muted'},T('इथली प्रत्येक गोष्ट रोज आपोआप task म्हणून दिली जाते. बंद केलं की उद्यापासून येणार नाही.','Each of these is given as a task automatically every day. Turn off to stop from tomorrow.')),
+      l.length?h('div',null,l.map(r=>h('div',{class:'card flat',id:'rc_'+r.id},h('div',{class:'row sb',style:'gap:8px'},h('div',{class:'grow'},h('b',null,(TPRI()[r.pri||'mid']||[''])[0]+' '+r.title),h('div',{class:'small muted'},(r.to||[]).map(uName).join(', ')+(r.dueT?' · '+r.dueT:'')+(r.noSun?' · '+T('रविवार सोडून','except Sunday'):''))),
+        isMain()?h('button',{class:'btn sm'+(r.active?'':' good'),id:'rc_t_'+r.id,onclick:async()=>{await wr('taskr',r.id,{active:!r.active,...(r.active?{}:{from:addDays(today(),0)})},r.active?'बंद केलं':'चालू केलं');draw()}},r.active?'⏸ '+T('बंद करा','Turn off'):'▶ '+T('चालू करा','Turn on')):h('span',{class:'pill'},r.active?T('चालू','On'):T('बंद','Off')))))):h('div',{class:'small muted'},T('अजून काही नाही. नवीन task देताना "हे रोजचं काम आहे" निवडा.','Nothing yet. Tick "This is a daily task" while giving a new task.')));
+    foot.append(h('button',{class:'btn primary',onclick:closeSheet},T('बंद','Close')));
+  });
+}
+/* ---- एका task ची माहिती ---- */
+function taskSheet(id){
+  const st={note:'',photo:'',busy:false};
+  openSheet('📌 Task',(body,foot,draw)=>{
+    const t=S.task[id];if(!t){closeSheet();return}
+    const mine=tMine(t)||(isMain()&&t.to!==ME.id),chk=tCanCheck(t),p=TPRI()[t.pri||'mid'];
+    const b=t.billId?S.bills[t.billId]:null,sh=t.shopId?S.shops[t.shopId]:(b&&b.shopId?S.shops[b.shopId]:null);
+    const kv=(k,v)=>(v===''||v==null)?'':h('div',{class:'row sb small',style:'gap:10px;padding:3px 0;border-bottom:1px dashed var(--line)'},h('span',{class:'muted'},k),h('b',{style:'text-align:right'},v));
+    body.append(h('div',{class:'row sb',style:'gap:8px'},h('h3',{style:'margin:0'},p[0]+' '+t.title),tPill(t)),
+      t.note?h('div',{class:'card flat',style:'white-space:pre-wrap'},t.note):'',
+      h('div',{class:'card flat'},kv(T('कोणाला','To'),uName(t.to)+' ('+(ROLE[(S.users[t.to]||{}).role]||'')+')'),kv(T('कोणी दिला','Given by'),(t.byName||'')+' · '+fmtDT(t.at)),
+        kv(T('कधीपर्यंत','Due'),t.due?fmtD(t.due)+(t.dueT?' '+t.dueT:''):''),kv(T('प्राधान्य','Priority'),p[1]),t.rid?kv(T('प्रकार','Type'),'🔁 '+T('रोजचं काम','Daily task')):'',
+        tLate(t)?h('div',{style:'color:var(--bad);font-weight:700;margin-top:4px'},'⚠ '+T('वेळ उलटून गेली','Overdue')):'',
+        t.verified?kv(T('मान्य केलं','Accepted by'),t.verified.name+' · '+fmtDT(t.verified.at)):''),
+      b||sh?h('div',{class:'card flat',id:'tk_link'},b?h('div',{class:'row sb'},h('span',null,'🧾 '+T('बिल ','Bill ')+b.inv+' · '+b.party),h('b',null,inr(b.total))):'',sh?h('div',null,'🏪 '+shopLabel(sh)):'',
+        h('div',{class:'row',style:'gap:6px;margin-top:6px;flex-wrap:wrap'},sh&&sh.phone?h('a',{class:'btn sm',href:'tel:'+sh.phone},'📞 '+T('फोन','Call')):'',sh&&sh.lat!=null&&sh.lng!=null?h('a',{class:'btn sm',href:'https://www.google.com/maps?q='+sh.lat+','+sh.lng,target:'_blank',rel:'noopener'},'📍 '+T('मॅप','Map')):'',
+          b&&isAdm()?h('button',{class:'btn sm',onclick:()=>{closeSheet();billSheet(b.id)}},'🧾 '+T('बिल उघडा','Open bill')):'')):'',
+      h('h3',null,'💬 '+T('शेरे आणि नोंदी','Remarks & history')),
+      h('div',{id:'tk_log',style:'max-height:35vh;overflow:auto'},(t.log||[]).map(x=>h('div',{style:'padding:5px 0;border-top:1px solid var(--line)'},
+        h('div',{class:'small muted'},fmtDT(x.at)+' · '+(x.name||'')+' · '+(TKIND()[x.k]||x.k)),x.t?h('div',{style:'white-space:pre-wrap'},x.t):'',x.p?h('img',{src:window.__blob(x.p),alt:'photo',style:'max-width:100%;max-height:220px;border-radius:8px;margin-top:4px'}):''))));
+    const canTalk=mine||chk;
+    if(canTalk&&!t.verified)body.append(h('label',{class:'f'},T('शेरा लिहा','Write a remark'),h('textarea',{id:'tk_n',rows:2,maxlength:500,oninput:e=>st.note=e.target.value},st.note)),
+      assetsApi&&mine?h('label',{class:'f'},'📷 '+T('फोटो (ऐच्छिक, पुरावा)','Photo (optional, proof)'),h('input',{type:'file',id:'tk_f',accept:'image/*',capture:'environment',onchange:async e=>{const f=e.target.files[0];if(!f)return;st.busy=true;draw();
+        try{const blob=await shrink(f);const r=await assetsApi.upload(blob,{type:'image/jpeg'});st.photo=r.id;toast(T('फोटो जोडला','Photo added'))}catch(err){toast(T('फोटो जोडता आला नाही','Could not add photo'),true)}st.busy=false;draw()}})):'',
+      st.busy?h('div',{class:'muted small'},T('फोटो जोडत आहे…','Adding photo…')):'',st.photo?h('img',{src:window.__blob(st.photo),alt:'photo',style:'max-width:100%;max-height:180px;border-radius:8px'}):'');
+    const need=()=>{if(!st.note.trim()){toast(T('शेरा लिहा (compulsory)','Write a remark (required)'),true);return false}return true};
+    const go=async(patch,k,okMsg)=>{st.busy=true;draw();const ok=await tWr(t,patch,k,st.note.trim(),st.photo||null);if(ok){st.note='';st.photo='';toast(okMsg);if(k!=='note'&&k!=='start'){closeSheet();schedule();return}}st.busy=false;draw();schedule()};
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')));
+    if(canTalk&&!t.verified)foot.append(h('button',{class:'btn',id:'tk_say',disabled:st.busy,onclick:()=>{if(!st.note.trim()&&!st.photo){toast(T('शेरा लिहा','Write a remark'),true);return}go({},'note',T('शेरा सेव्ह','Remark saved'))}},'💬 '+T('शेरा पाठवा','Send remark')));
+    if(mine&&t.status==='todo')foot.append(h('button',{class:'btn primary',id:'tk_start',disabled:st.busy,onclick:()=>go({status:'doing',startAt:Date.now()},'start',T('सुरू केलं','Started'))},'🔄 '+T('सुरू केलं','Start')));
+    if(mine&&tOpen(t))foot.append(h('button',{class:'btn bad',id:'tk_fail',disabled:st.busy,onclick:()=>{if(need())go({status:'fail',doneAt:Date.now(),verified:null},'fail',T('नोंद झाली','Saved'))}},'❌ '+T('होऊ शकलं नाही','Could not do')),
+      h('button',{class:'btn good',id:'tk_done',disabled:st.busy,onclick:()=>{if(need())go({status:'done',doneAt:Date.now(),verified:null},'done',T('पूर्ण ✅','Done ✅'))}},'✅ '+T('पूर्ण झालं','Done')));
+    if(chk&&tWaitChk(t))foot.append(h('button',{class:'btn',id:'tk_back',disabled:st.busy,onclick:()=>{if(need())go({status:'doing',doneAt:null,verified:null,back:(t.back||0)+1},'back',T('परत पाठवलं','Sent back'))}},'↩ '+T('परत पाठवा','Send back')),
+      h('button',{class:'btn good',id:'tk_ok',disabled:st.busy,onclick:()=>go({verified:{by:ME.id,name:ME.name,at:Date.now()}},'ok',T('मान्य केलं ✓','Accepted ✓'))},'✓ '+T('मान्य','Accept')));
+    if(chk&&!t.verified&&(isMain()||t.status==='todo'))foot.append(h('button',{class:'btn bad sm',id:'tk_del',onclick:()=>{closeSheet();noteSheet(T('Task काढा: ','Remove task: ')+t.title,T('का काढताय?','Why remove?'),true,async r=>{const ok=await tWr(t,{deleted:true},'del',r);schedule();return ok},'🗑 '+T('काढा','Remove'))}},'🗑 '+T('काढा','Remove')));
+  });
+}
+/* ---- व्यक्तीनुसार सारांश ---- */
+function tByUser(list){const m={};list.forEach(t=>{const a=m[t.to]=m[t.to]||{uid:t.to,n:0,done:0,fail:0,open:0,late:0,chk:0};a.n++;if(t.status==='done')a.done++;else if(t.status==='fail')a.fail++;else a.open++;if(tLate(t))a.late++;if(tWaitChk(t))a.chk++});
+  const ord={sub:0,delivery:1,sales:2,viewer:3,main:4};
+  return Object.values(m).sort((a,b)=>((ord[(S.users[a.uid]||{}).role]??9)-(ord[(S.users[b.uid]||{}).role]??9))||uName(a.uid).localeCompare(uName(b.uid)))}
+function tSumTable(list,onPick){const rows=tByUser(list);
+  return rows.length?h('div',null,h('div',{class:'tblw'},h('table',{id:'tk_sum'},h('thead',null,h('tr',null,[T('व्यक्ती','Person'),T('एकूण','Total'),'✅','⏳','⚠',  '👀'].map((x,i)=>h('th',{class:i?'r':''},x)))),
+    h('tbody',null,rows.map(a=>h('tr',{class:'clk',id:'tks_'+a.uid,onclick:()=>onPick(a.uid)},h('td',null,uName(a.uid),h('div',{class:'small muted'},ROLE[(S.users[a.uid]||{}).role]||'')),h('td',{class:'r'},a.n),h('td',{class:'r',style:'color:var(--good)'},a.done+' / '+a.n),h('td',{class:'r'},a.open),h('td',{class:'r',style:a.late?'color:var(--bad);font-weight:700':''},a.late),h('td',{class:'r'},a.chk)))))),
+    h('div',{class:'small muted'},'✅ '+T('पूर्ण','done')+' · ⏳ '+T('बाकी','open')+' · ⚠ '+T('उशीर','late')+' · 👀 '+T('तपासणी बाकी','to check'))):h('div',{class:'small muted'},T('या तारखेत काही task नाहीत','No tasks in this range'))}
+function taskDashCard(){if(!isAdm())return null;const all=tAll(),open=all.filter(tOpen),late=all.filter(tLate),chk=all.filter(t=>tWaitChk(t)&&tCanCheck(t));
+  if(!all.length)return null;
+  return h('div',{class:'card'+(late.length?' red':''),id:'tk_dash',style:'cursor:pointer',onclick:()=>{V.tab='task';schedule()}},
+    h('div',{class:'row sb'},h('h3',{style:'margin:0'},'📌 Tasks'),h('span',{class:'small muted'},T('उघडा →','Open →'))),
+    h('div',{class:'grid'},kpi(T('बाकी','Open'),open.length),kpi(T('उशीर','Late'),late.length,'',late.length?'bad':''),kpi(T('तपासणी बाकी','To check'),chk.length)),
+    tSumTable(open.concat(chk),uid=>{V.tku=uid;V.tab='task';schedule()}))}
+/* ---- Tasks पान ---- */
+function taskView(){
+  if(S.ready.task&&S.ready.taskr)setTimeout(genRecur,0);
+  const all=tAll(),my=tSort(all.filter(tMine));
+  const cat=V.tkc||'open';
+  const myPart=my.length||!isAdm()?h('div',{class:'card',id:'tk_my'},h('h3',null,'🙋 '+T('माझे Tasks','My tasks')+' ('+my.filter(tOpen).length+')'),
+    h('div',{class:'chips',style:'margin:6px 0'},[['open','⏳ '+T('बाकी','Open'),my.filter(tOpen).length],['closed','✅ '+T('झालेले','Finished'),my.filter(t=>!tOpen(t)).length]].map(([k,l,n])=>h('button',{class:'chip',id:'tkm_'+k,'aria-pressed':String((V.tkm||'open')===k),onclick:()=>{V.tkm=k;schedule()}},l+' '+n))),
+    (()=>{const l=my.filter(t=>(V.tkm||'open')==='open'?tOpen(t):!tOpen(t)).slice(0,60);return l.length?l.map(tRow):h('div',{class:'small muted'},T('काही नाही 👍','Nothing here 👍'))})()):null;
+  if(!isAdm())return h('div',{style:'display:contents'},h('h2',null,'📌 '+T('माझे Tasks','My tasks')),myPart);
+  const R=rg('task','d7');
+  const given=all.filter(t=>t.to!==ME.id&&(isMain()||t.by===ME.id));
+  const inRange=given.filter(t=>tOpen(t)||tWaitChk(t)||inR(t.date||isoOf(new Date(t.at||0)),R));
+  const fu=V.tku||'';
+  const base=inRange.filter(t=>!fu||t.to===fu);
+  const F={open:tOpen,late:tLate,chk:tWaitChk,done:t=>t.status==='done',fail:t=>t.status==='fail'};
+  const list=tSort(base.filter(F[cat]||F.open));
+  return h('div',{style:'display:contents'},
+    h('div',{class:'row sb'},h('h2',null,'📌 Tasks'),h('div',{class:'row',style:'gap:6px;flex-wrap:wrap'},
+      canGiveTask()?h('button',{class:'btn primary',id:'tk_new',onclick:()=>taskNewSheet()},'➕ '+T('नवीन Task','New task')):'',
+      isMain()?h('button',{class:'btn',id:'tk_rec',onclick:recurSheet},'🔁 '+T('रोजची कामं','Daily tasks')):'',
+      h('button',{class:'btn',id:'tk_xl',onclick:()=>exportTasks(R)},'Excel'))),
+    !canGiveTask()?h('div',{class:'card flat small'},T('Task देण्याची परवानगी मुख्य ॲडमिनने सेटिंग्जमध्ये बंद केली आहे.','Main Admin has turned off giving tasks in Settings.')):'',
+    h('div',{class:'card flat'},rangePick('task',false,false,'d7'),h('div',{class:'small muted'},T('बाकी आणि तपासणी बाकी असलेले tasks तारीख कोणतीही असली तरी दिसतात.','Open and to-check tasks always show, whatever the date.'))),
+    h('div',{class:'card',id:'tk_sumc'},h('h3',null,'👥 '+T('व्यक्तीनुसार','Person-wise')),tSumTable(inRange,uid=>{V.tku=V.tku===uid?'':uid;schedule()})),
+    h('div',{class:'card',id:'tk_list'},
+      h('div',{class:'row sb',style:'gap:8px;flex-wrap:wrap'},h('h3',{style:'margin:0'},T('Tasks यादी','Task list')+(fu?' · '+uName(fu):'')),fu?h('button',{class:'btn sm',id:'tk_fu_x',onclick:()=>{V.tku='';schedule()}},'✕ '+T('सगळे दाखवा','Show all')):''),
+      h('div',{class:'chips',style:'margin:8px 0'},[['open','⏳ '+T('बाकी','Open')],['late','⚠ '+T('उशीर','Late')],['chk','👀 '+T('तपासणी बाकी','To check')],['done','✅ '+T('पूर्ण','Done')],['fail','❌ '+T('झालं नाही','Not done')]].map(([k,l])=>h('button',{class:'chip',id:'tkc_'+k,'aria-pressed':String(cat===k),onclick:()=>{V.tkc=k;schedule()}},l+' '+base.filter(F[k]).length))),
+      list.length?list.slice(0,80).map(tRow):h('div',{class:'small muted'},T('काही नाही','Nothing here'))),
+    myPart)}
+function exportTasks(R){
+  const all=tAll().filter(t=>isMain()||t.by===ME.id||t.to===ME.id).filter(t=>tOpen(t)||inR(t.date||isoOf(new Date(t.at||0)),R));
+  const st=t=>(TST()[t.status]||['',''])[1];
+  const rows=[[T('तारीख','Date'),T('काम','Task'),T('माहिती','Details'),T('कोणाला','To'),T('भूमिका','Role'),T('कोणी दिला','Given by'),T('कधीपर्यंत','Due'),T('प्राधान्य','Priority'),T('रोजचं?','Daily?'),T('बिल','Bill'),T('दुकान','Shop'),T('स्थिती','Status'),T('पूर्ण/नोंद वेळ','Done at'),T('उशीर?','Late?'),T('मान्य केलं','Accepted by'),T('मान्य वेळ','Accepted at'),T('परत पाठवलं (वेळा)','Sent back (times)'),T('शेरे','Remarks')]];
+  tSort(all).forEach(t=>rows.push([fmtD(t.date||isoOf(new Date(t.at||0))),t.title,t.note||'',uName(t.to),ROLE[(S.users[t.to]||{}).role]||'',t.byName||'',t.due?fmtD(t.due)+(t.dueT?' '+t.dueT:''):'',(TPRI()[t.pri||'mid']||['',''])[1],t.rid?T('हो','Yes'):'',t.inv||'',t.shopId&&S.shops[t.shopId]?S.shops[t.shopId].name:'',st(t),t.doneAt?fmtDT(t.doneAt):'',
+    (t.due&&((t.doneAt||Date.now())>tDueMs(t)))?T('हो','Yes'):'',t.verified?t.verified.name:'',t.verified?fmtDT(t.verified.at):'',t.back||'',(t.log||[]).filter(x=>x.t&&x.t!=='🔁').map(x=>(x.name||'')+': '+x.t).join(' | ')]));
+  const sm=[[T('व्यक्ती','Person'),T('भूमिका','Role'),T('एकूण','Total'),T('पूर्ण','Done'),T('झालं नाही','Not done'),T('बाकी','Open'),T('उशीर','Late'),T('तपासणी बाकी','To check')]];
+  tByUser(all).forEach(a=>sm.push([uName(a.uid),ROLE[(S.users[a.uid]||{}).role]||'',a.n,a.done,a.fail,a.open,a.late,a.chk]));
+  dlXlsx('Tasks '+(R.from===R.to?fmtD(R.from):fmtD(R.from)+' to '+fmtD(R.to)).replace(/\//g,'-')+'.xlsx',[[T('सारांश','Summary'),sm],['Tasks',rows]])}
+
+/* ================= SKU दाखवणे · Pick List · Dispatch List ================= */
+/* प्रत्येक ओळ: बिलात किती, दिले किती, परत किती (अर्धवट/कॅन्सल) */
+function itemLines(b){const its=b.items||[],di=b.deliveredItems;
+  return its.map((x,i)=>{const bq=num(x.qty);let g=null,r=null;
+    if(b.outcome==='cancelled'){g=0;r=bq}
+    else if(b.outcome==='delivered'){g=di&&di[i]?num(di[i].qty):bq;r=r2(bq-g)}
+    return{...x,bq,g,r}})}
+function itemsTbl(b,opt){opt=opt||{};const L=itemLines(b),st=!!b.outcome,anyR=L.some(x=>x.r),hasM=L.some(x=>num(x.mrp)),hasC=L.some(x=>x.code||x.cat);
+  const hd=[T('SKU','SKU'),T('बिलात','Billed')];if(st&&anyR)hd.push(T('दिले','Given'),T('परत','Back'));if(!opt.noRate)hd.push(T('रेट','Rate'));if(hasM)hd.push('MRP');if(!opt.noRate)hd.push(T('रक्कम','Amount'));
+  const tq=r2(L.reduce((a,x)=>a+x.bq,0)),ta=r2(L.reduce((a,x)=>a+num(x.amount),0));
+  return h('div',{class:'tblw'},h('table',{class:'itbl'},h('thead',null,h('tr',null,hd.map((x,i)=>h('th',{class:i?'r':''},x)))),
+    h('tbody',null,L.map(x=>h('tr',null,h('td',null,x.name,hasC&&(x.code||x.cat)?h('div',{class:'small muted'},[x.code,x.cat].filter(Boolean).join(' · ')):''),
+      h('td',{class:'r'},fmtQ(x.bq)+(x.unit?' '+x.unit:'')),
+      st&&anyR?[h('td',{class:'r',style:'color:var(--good);font-weight:600'},fmtQ(x.g)),h('td',{class:'r',style:x.r?'color:var(--bad);font-weight:700':''},x.r?fmtQ(x.r):'—')]:'',
+      opt.noRate?'':h('td',{class:'r'},x.rate),hasM?h('td',{class:'r'},num(x.mrp)?x.mrp:''):'',opt.noRate?'':h('td',{class:'r'},inr(num(x.amount)))))),
+    h('tfoot',null,h('tr',null,h('td',null,T('एकूण ','Total ')+L.length+' SKU'),h('td',{class:'r'},fmtQ(tq)),st&&anyR?[h('td',{class:'r'},fmtQ(r2(L.reduce((a,x)=>a+num(x.g),0)))),h('td',{class:'r'},fmtQ(r2(L.reduce((a,x)=>a+num(x.r),0))))]:'',opt.noRate?'':h('td',null,''),hasM?h('td',null,''):'',opt.noRate?'':h('td',{class:'r'},inr(ta))))))}
+function itemsSheet(b){openSheet('📦 '+T('माल: ','Items: ')+b.party,(body,foot)=>{const cur=S.bills[b.id]||b;
+  body.append(h('div',{class:'row sb'},h('span',null,T('बिल ','Bill ')+cur.inv+' · '+fmtD(cur.date)),h('b',null,inr(cur.total))),
+    (cur.items||[]).length?itemsTbl(cur):h('div',{class:'small muted'},T('या बिलात प्रोडक्ट ओळी नाहीत','No product lines in this bill')));
+  foot.append(h('button',{class:'btn primary',onclick:closeSheet},T('बंद','Close')))})}
+function shopBillsSheet(b){const k=bKey(b);
+  openSheet('🏪 '+b.party,(body,foot)=>{const l=Object.values(S.bills).filter(x=>!x.deleted&&bKey(x)===k).sort((a,c)=>(c.date||'').localeCompare(a.date||'')||String(c.inv).localeCompare(String(a.inv))).slice(0,30);
+    body.append(h('div',{class:'small muted'},l.length+T(' बिलं (नवी आधी). बिलावर दाबा, माल दिसेल.',' bills (newest first). Tap a bill to see items.')),
+      ...l.map(x=>h('details',{class:'card flat',id:'shb_'+x.id,open:x.id===b.id},h('summary',{style:'cursor:pointer'},h('b',null,x.inv),' · '+fmtD(x.date)+' · '+inr(x.total)+' · ',pillOut(x)),(x.items||[]).length?itemsTbl(x):h('div',{class:'small muted'},T('प्रोडक्ट ओळी नाहीत','No product lines')))));
+    foot.append(h('button',{class:'btn primary',onclick:closeSheet},T('बंद','Close')))})}
+/* ---- Pick / Dispatch: कोणती बिलं ---- */
+const PDB=()=>[['del',T('डिलिव्हरी तारीख','Delivery date')],['upload',T('अपलोड तारीख','Upload date')],['bill',T('बिल तारीख','Bill date')]];
+function pdBills(f){const dOf=b=>f.basis==='upload'?upD(b):f.basis==='bill'?b.date:b.deliveryDate;
+  let l=f.ids?f.ids.map(id=>S.bills[id]).filter(Boolean):Object.values(S.bills).filter(b=>!b.deleted&&dOf(b)===f.date);
+  if(f.uid==='_none')l=l.filter(b=>!b.assignedTo);else if(f.uid)l=l.filter(b=>allAsg(b).includes(f.uid));
+  return l.filter(b=>b.outcome!=='cancelled')}
+function pickRows(bills){const m={};
+  bills.forEach(b=>(b.items||[]).forEach(x=>{const mrp=num(x.mrp)||'';const k=norm(x.name)+'|'+mrp+'|'+norm(x.unit);
+    const a=m[k]=m[k]||{code:x.code||'',name:x.name,cat:x.cat||'',unit:x.unit||'',mrp,qty:0,amt:0,nb:0};a.qty=r2(a.qty+num(x.qty));a.amt=r2(a.amt+num(x.amount));a.nb++;if(!a.code&&x.code)a.code=x.code;if(!a.cat&&x.cat)a.cat=x.cat}));
+  return Object.values(m).sort((a,b)=>(a.cat||'~').localeCompare(b.cat||'~')||a.name.localeCompare(b.name)||(num(a.mrp)-num(b.mrp)))}
+function dispRows(bills){const plan=routePlan(),sr=b=>plan.serial[bKey(b)];
+  return bills.slice().sort((a,b)=>(uName(a.assignedTo)).localeCompare(uName(b.assignedTo))||((sr(a)??1e6)-(sr(b)??1e6))||a.party.localeCompare(b.party)).map(b=>{const sh=S.shops[b.shopId]||{};
+    return{b,ser:sr(b)!=null?sr(b):'',ph:sh.phone||b.phone||'',qty:r2((b.items||[]).reduce((a,x)=>a+num(x.qty),0)),who:allAsg(b).map(uName).join(' + ')||T('नेमलेलं नाही','Not assigned')}})}
+const PH=()=>[T('अ.क्र.','Sr. No'),'SKU Code',T('SKU नाव','SKU Name'),T('कॅटेगरी','Category'),T('युनिट','Unit'),T('नग','Qty'),T('बिलानुसार MRP','MRP as per bill'),T('रक्कम','Amount'),'MRP ('+T('तपासून लिहा','check & write')+')',T('काढले नग','Picked qty'),'✓'];
+const DH=()=>[T('अ.क्र.','Sr. No'),T('रूट क्रम','Route no.'),T('बिल नंबर','Bill no.'),T('बिल तारीख','Bill date'),T('अपलोड तारीख','Upload date'),T('दुकान','Shop'),T('फोन','Phone'),T('एकूण नग','Total qty'),T('रक्कम','Amount'),T('पेमेंट','Payment'),T('डिलिव्हरीवाला','Delivery person'),T('शेरा','Remark'),T('दुकानदाराची सही','Shop sign')];
+function pdMeta(f,bills){const bl=(PDB().find(x=>x[0]===f.basis)||['',''])[1];
+  return (f.ids?T('निवडलेली बिलं','Selected bills'):bl+': '+fmtD(f.date))+' · '+(f.uid==='_none'?T('नेमलेली नाहीत','Unassigned'):f.uid?uName(f.uid):T('सगळे डिलिव्हरीवाले','All delivery persons'))+' · '+bills.length+T(' बिलं',' bills')}
+const sig=(a,b)=>h('div',{class:'hs-s'},h('div',null,h('div',{class:'hs-l'}),a),h('div',null,h('div',{class:'hs-l'}),b));
+function pickDoc(f,bills){const R=pickRows(bills),tq=r2(R.reduce((a,x)=>a+x.qty,0)),ta=r2(R.reduce((a,x)=>a+x.amt,0));
+  return h('div',{class:'hvslip pick'},h('div',{class:'hs-h'},h('div',{class:'hs-t'},'SM Foods — Pick List'),h('div',null,fmtD(today()))),
+    h('div',{class:'hs-m'},pdMeta(f,bills)+' · '+R.length+' SKU · '+T('बिल तारीख: ','Bill date: ')+dSpan(bills.map(b=>b.date))+' · '+T('अपलोड: ','Upload: ')+dSpan(bills.map(upD))+' · '+T('छापलं: ','Printed: ')+(ME?ME.name:'')),
+    h('table',null,h('thead',null,h('tr',null,PH().map((x,i)=>h('th',{class:[5,6,7].includes(i)?'r':''},x)))),
+      h('tbody',null,R.map((x,i)=>h('tr',null,h('td',null,String(i+1)),h('td',null,x.code),h('td',null,x.name),h('td',null,x.cat),h('td',null,x.unit),h('td',{class:'r'},fmtQ(x.qty)),h('td',{class:'r'},x.mrp===''?'':String(x.mrp)),h('td',{class:'r'},inr(x.amt)),h('td',null,''),h('td',null,''),h('td',null,'')))),
+      h('tfoot',null,h('tr',null,h('td',{colspan:5,class:'r'},T('एकूण','Total')),h('td',{class:'r'},fmtQ(tq)),h('td',null,''),h('td',{class:'r'},inr(ta)),h('td',{colspan:3},'')))),
+    sig(T('काढणारा (गोडाऊन)','Picked by (godown)'),T('तपासणारा','Checked by')))}
+function dispDoc(f,bills){const R=dispRows(bills),tq=r2(R.reduce((a,x)=>a+x.qty,0)),ta=r2(R.reduce((a,x)=>a+num(x.b.total),0));
+  return h('div',{class:'hvslip pick'},h('div',{class:'hs-h'},h('div',{class:'hs-t'},'SM Foods — Dispatch List'),h('div',null,fmtD(today()))),
+    h('div',{class:'hs-m'},pdMeta(f,bills)+' · '+T('छापलं: ','Printed: ')+(ME?ME.name:'')),
+    h('table',null,h('thead',null,h('tr',null,DH().map((x,i)=>h('th',{class:[7,8].includes(i)?'r':''},x)))),
+      h('tbody',null,R.map((x,i)=>h('tr',null,h('td',null,String(i+1)),h('td',null,String(x.ser)),h('td',null,x.b.inv),h('td',null,fmtD(x.b.date)),h('td',null,fmtD(upD(x.b))),h('td',null,x.b.party),h('td',null,x.ph),h('td',{class:'r'},fmtQ(x.qty)),h('td',{class:'r'},inr(num(x.b.total))),h('td',null,x.b.pay||''),h('td',null,x.who),h('td',null,''),h('td',null,'')))),
+      h('tfoot',null,h('tr',null,h('td',{colspan:7,class:'r'},T('एकूण','Total')),h('td',{class:'r'},fmtQ(tq)),h('td',{class:'r'},inr(ta)),h('td',{colspan:4},'')))),
+    sig(T('दिला: गोडाऊन','Given by: godown'),T('घेतला: डिलिव्हरीवाला','Received by: delivery person')))}
+function dSpan(l){l=[...new Set(l.filter(Boolean))].sort();return !l.length?'—':l.length===1?fmtD(l[0]):fmtD(l[0])+' – '+fmtD(l[l.length-1])}
+function pdExcel(kind,f,bills){const meta=[[pdMeta(f,bills)],[T('बिल तारीख','Bill date'),dSpan(bills.map(b=>b.date))],[T('अपलोड तारीख','Upload date'),dSpan(bills.map(upD))],[]];const nm=(kind==='pick'?'Pick List ':'Dispatch List ')+(f.ids?'':fmtD(f.date).replace(/\//g,'-'))+(f.uid&&f.uid!=='_none'?' '+uName(f.uid):'')+'.xlsx';
+  if(kind==='pick'){const R=pickRows(bills),rows=[...meta,PH()];R.forEach((x,i)=>rows.push([i+1,x.code,x.name,x.cat,x.unit,x.qty,x.mrp,x.amt,'','','']));rows.push(['','','','',T('एकूण','Total'),r2(R.reduce((a,x)=>a+x.qty,0)),'',r2(R.reduce((a,x)=>a+x.amt,0)),'','','']);
+    const det=[[T('बिल तारीख','Bill date'),T('अपलोड तारीख','Upload date'),T('बिल नंबर','Bill no.'),T('दुकान','Shop'),'SKU Code',T('SKU नाव','SKU Name'),T('कॅटेगरी','Category'),T('युनिट','Unit'),T('नग','Qty'),'MRP',T('रक्कम','Amount')]];
+    bills.forEach(b=>(b.items||[]).forEach(x=>det.push([fmtD(b.date),fmtD(upD(b)),b.inv,b.party,x.code||'',x.name,x.cat||'',x.unit||'',num(x.qty),num(x.mrp)||'',num(x.amount)])));
+    dlXlsx(nm,[['Pick List',rows],[T('बिलनिहाय','Bill-wise'),det]])}
+  else{const R=dispRows(bills),rows=[...meta,DH()];R.forEach((x,i)=>rows.push([i+1,x.ser,x.b.inv,fmtD(x.b.date),fmtD(upD(x.b)),x.b.party,x.ph,x.qty,num(x.b.total),x.b.pay||'',x.who,'','']));rows.push(['','','','','','',T('एकूण','Total'),r2(R.reduce((a,x)=>a+x.qty,0)),r2(R.reduce((a,x)=>a+num(x.b.total),0)),'','','','']);
+    dlXlsx(nm,[['Dispatch List',rows]])}}
+function pdSheet(fixed){
+  const f={basis:'del',date:today(),uid:'',ids:null,...(fixed||{})};
+  if(!fixed&&V.sel&&V.sel.size)f.useSel=true;
+  openSheet('📦 Pick List · 🚚 Dispatch List',(body,foot,draw)=>{
+    f.ids=f.useSel&&V.sel.size?[...V.sel]:fixed&&fixed.ids||null;
+    const bills=pdBills(f),noItems=bills.filter(b=>!(b.items||[]).length).length;
+    if(!fixed){
+      if(V.sel&&V.sel.size)body.append(h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'pd_sel',checked:!!f.useSel,onchange:e=>{f.useSel=e.target.checked;draw()}}),T('फक्त निवडलेली ','Only the selected ')+V.sel.size+T(' बिलं',' bills')));
+      if(!f.ids)body.append(h('div',{class:'fields'},
+        h('label',{class:'f'},T('कोणती तारीख?','Which date?'),h('select',{id:'pd_b',onchange:e=>{f.basis=e.target.value;draw()}},PDB().map(x=>h('option',{value:x[0],selected:x[0]===f.basis},x[1])))),
+        h('label',{class:'f'},T('तारीख','Date'),h('input',{id:'pd_d',type:'date',value:f.date,onchange:e=>{f.date=e.target.value||today();draw()}})),
+        h('label',{class:'f'},T('डिलिव्हरीवाला','Delivery person'),h('select',{id:'pd_u',onchange:e=>{f.uid=e.target.value;draw()}},h('option',{value:''},T('सगळे','All')),deliverers().map(u=>h('option',{value:u.id,selected:u.id===f.uid},u.name)),h('option',{value:'_none',selected:f.uid==='_none'},T('नेमलेली नाहीत','Unassigned'))))));}
+    body.append(h('div',{class:'grid'},kpi(T('बिलं','Bills'),bills.length,T('कॅन्सल वगळून','cancelled excluded')),kpi('SKU',pickRows(bills).length),kpi(T('एकूण रक्कम','Total amount'),inr(r2(bills.reduce((a,b)=>a+num(b.total),0))))),
+      noItems?h('div',{class:'small',style:'color:var(--bad)'},'⚠ '+noItems+T(' बिलांमध्ये प्रोडक्ट ओळी नाहीत, ती Pick List मध्ये येणार नाहीत.',' bills have no product lines; they will not be in the Pick List.')):'',
+      h('div',{class:'small muted'},T('SKU Code, Category आणि MRP व्यापार फाईलमध्ये असतील तरच भरले जातात, नाहीतर रिकामे राहतात.','SKU Code, Category and MRP are filled only if the Vyapar file has them; otherwise blank.')),
+      h('h3',null,'📦 Pick List'),h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},h('button',{class:'btn primary',id:'pd_pp',disabled:!bills.length,onclick:()=>printDoc(pickDoc(f,bills),'A4')},'🖨 '+T('प्रिंट','Print')),h('button',{class:'btn',id:'pd_px',disabled:!bills.length,onclick:()=>pdExcel('pick',f,bills)},'Excel')),
+      h('h3',null,'🚚 Dispatch List'),h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},h('button',{class:'btn primary',id:'pd_dp',disabled:!bills.length,onclick:()=>printDoc(dispDoc(f,bills),'A4')},'🖨 '+T('प्रिंट','Print')),h('button',{class:'btn',id:'pd_dx',disabled:!bills.length,onclick:()=>pdExcel('disp',f,bills)},'Excel')),
+      bills.length?h('details',{style:'margin-top:8px'},h('summary',{class:'small'},T('Pick List इथे बघा','Preview Pick List here')),h('div',{class:'tblw'},h('table',null,h('thead',null,h('tr',null,[T('SKU','SKU'),T('नग','Qty'),'MRP',T('रक्कम','Amount')].map((x,i)=>h('th',{class:i?'r':''},x)))),h('tbody',null,pickRows(bills).map(x=>h('tr',null,h('td',null,x.name,x.code||x.cat?h('div',{class:'small muted'},[x.code,x.cat].filter(Boolean).join(' · ')):''),h('td',{class:'r'},fmtQ(x.qty)+(x.unit?' '+x.unit:'')),h('td',{class:'r'},x.mrp===''?'':String(x.mrp)),h('td',{class:'r'},inr(x.amt)))))))):'');
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')));
+  });
+}
+
+/* ================= पूर्ण बॅकअप: Excel डाउनलोड आणि रिस्टोअर ================= */
+const BK_COLS=['users','shops','skus','bills','exp','settle','cn','chg','appr','vy','coll','hv','task','taskr','rchk'];
+const BK_NAME={users:'स्टाफ',shops:'दुकानं',skus:'प्रोडक्ट',bills:'बिलं',exp:'एक्सपायरी',settle:'हिशोब',cn:'क्रेडिट नोट',chg:'बदल रिक्वेस्ट',appr:'मंजुऱ्या',vy:'व्यापार तपासणी',coll:'वसुली',hv:'हस्तांतरण',task:'Tasks',taskr:'रोजची कामं',rchk:'माल तपासणी'};
+const BK_SIG='smf-backup-1',BK_CH=30000;
+const yieldUI=()=>new Promise(r=>setTimeout(r,0));
+async function bkFetchAll(onP){const out={};let i=0;
+  for(const c of BK_COLS){onP&&onP(i/BK_COLS.length,T('आणत आहे: ','Fetching: ')+BK_NAME[c]);
+    let docs=[];try{const sn=await db.collection(c).get();docs=sn.docs.map(d=>({id:d.id,data:d.data()}))}catch(e){if(c!=='rchk')throw e}
+    out[c]=docs;i++;await yieldUI()}
+  onP&&onP(1,'');return out}
+function bkRows(docs){const keys=[];const seen=new Set();docs.forEach(d=>Object.keys(d.data||{}).forEach(k=>{if(!seen.has(k)&&keys.length<40){seen.add(k);keys.push(k)}}));
+  const parts=docs.reduce((m,d)=>Math.max(m,Math.ceil(JSON.stringify(d.data||{}).length/BK_CH)),1);
+  const hd=['_id',...Array.from({length:parts},(_,i)=>'_json'+(i+1)),...keys];
+  const rows=[hd];docs.forEach(d=>{const j=JSON.stringify(d.data||{}),r=[d.id];for(let i=0;i<parts;i++)r.push(j.slice(i*BK_CH,(i+1)*BK_CH));
+    keys.forEach(k=>{const v=(d.data||{})[k];r.push(v==null?'':Array.isArray(v)?'['+v.length+']':typeof v==='object'?'{…}':v)});rows.push(r)});
+  return rows}
+async function bkDownload(onP,tag){
+  if(!dlApi){toast(T('या व्ह्यूमध्ये फाईल सेव्ह करता येत नाही','Cannot save files in this view'),true);return false}
+  const all=await bkFetchAll(onP);await loadXL();const wb=XL.utils.book_new();
+  const info=[['SM Foods Delivery — Backup'],['sig',BK_SIG],['date',fmtDT(Date.now())],['by',ME?ME.name:''],[],['collection','sheet','count']];
+  BK_COLS.forEach(c=>info.push([c,c,all[c].length]));
+  XL.utils.book_append_sheet(wb,XL.utils.aoa_to_sheet(info),'INFO');
+  let i=0;for(const c of BK_COLS){onP&&onP(i/BK_COLS.length,T('फाईल बनवत आहे: ','Building file: ')+BK_NAME[c]);XL.utils.book_append_sheet(wb,XL.utils.aoa_to_sheet(bkRows(all[c])),c);i++;await yieldUI()}
+  const buf=XL.write(wb,{type:'array',bookType:'xlsx'});
+  const d=new Date(),stamp=isoOf(d)+'_'+pad(d.getHours())+pad(d.getMinutes());
+  try{await dlApi.save({filename:'SM Foods Backup '+(tag?tag+' ':'')+stamp+'.xlsx',data:buf})}catch(e){if(e&&e.code==='declined')return false;throw e}
+  try{localStorage.setItem('smf_lastbk',String(Date.now()))}catch(_){}
+  return Object.fromEntries(BK_COLS.map(c=>[c,all[c].length]))}
+function bkParse(wb){const sh=wb.Sheets.INFO;if(!sh)throw new Error(T('ही SM Foods बॅकअप फाईल नाही (INFO शीट नाही)','Not an SM Foods backup file (no INFO sheet)'));
+  const info=XL.utils.sheet_to_json(sh,{header:1,raw:true,defval:''});if(!info.some(r=>r[0]==='sig'&&r[1]===BK_SIG))throw new Error(T('ही SM Foods बॅकअप फाईल नाही','Not an SM Foods backup file'));
+  const out={};BK_COLS.forEach(c=>{const ws=wb.Sheets[c];out[c]=[];if(!ws)return;const rows=XL.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});if(!rows.length)return;
+    const hd=rows[0],jc=hd.map((x,i)=>/^_json\d+$/.test(x)?i:-1).filter(i=>i>=0);
+    for(let r=1;r<rows.length;r++){const id=String(rows[r][0]||'');if(!id)continue;const j=jc.map(i=>rows[r][i]==null?'':String(rows[r][i])).join('');
+      try{out[c].push({id,data:JSON.parse(j||'{}')})}catch(e){throw new Error(c+' / '+id+': '+T('ओळ खराब आहे','row is damaged'))}}});
+  const date=(info.find(r=>r[0]==='date')||[])[1]||'',by=(info.find(r=>r[0]==='by')||[])[1]||'';
+  return{cols:out,date,by}}
+function bkCompare(file,cur){const R={};BK_COLS.forEach(c=>{const m={};(cur[c]||[]).forEach(d=>m[d.id]=JSON.stringify(d.data));
+  const x={add:[],diff:[],same:0};(file[c]||[]).forEach(d=>{if(!(d.id in m))x.add.push(d);else if(m[d.id]!==JSON.stringify(d.data))x.diff.push(d);else x.same++});R[c]=x});return R}
+async function bkWrite(list,onP){
+  try{let done=0,fail=[];const N=list.length;
+    for(let i=0;i<N;i+=200){const ch=list.slice(i,i+200);const r=await window.__api('bulk',{items:ch.map(it=>({path:it.c+'/'+it.id,data:it.data}))});if(!r||!Array.isArray(r.res)){if(i===0){const er=new Error('unknown op');er.code='bad_request';throw er}throw new Error('bulk')}
+      (r.res||[]).forEach(x=>{if(!x.ok)fail.push(x.path+': '+x.error)});done+=ch.length;onP&&onP(done/N,done+' / '+N);await yieldUI()}
+    return{done,fail}}
+  catch(e){if(!/unknown op|bad_request/i.test(String(e&&(e.code||e.message))))throw e}
+  return bkWrite1(list,onP)}
+async function bkWrite1(list,onP){let done=0,fail=[];const N=list.length,K=4;let idx=0;
+  async function worker(){while(idx<N){const it=list[idx++];
+    try{await db.doc(it.c+'/'+it.id).set(it.data)}catch(e){fail.push(it.c+'/'+it.id+': '+(e&&e.message||e))}
+    done++;if(done%5===0||done===N)onP&&onP(done/N,done+' / '+N)}}
+  await Promise.all(Array.from({length:Math.min(K,N)},worker));return{done,fail}}
+function bkProg(id){return h('div',{id,style:'display:none;margin-top:6px'},h('div',{class:'small',id:id+'_t'},''),h('div',{style:'height:10px;border-radius:6px;background:var(--line);overflow:hidden'},h('div',{id:id+'_b',style:'height:100%;width:0;background:var(--accent,#0b6e4f);transition:width .2s'})))}
+function bkSetP(id,f,t){const w=document.getElementById(id);if(!w)return;w.style.display='block';const b=document.getElementById(id+'_b');if(b)b.style.width=Math.round(f*100)+'%';const x=document.getElementById(id+'_t');if(x)x.textContent=Math.round(f*100)+'% '+(t||'')}
+function backupCard(){if(!isAdm())return null;let last=0;try{last=+localStorage.getItem('smf_lastbk')||0}catch(_){}
+  return h('div',{class:'card',id:'set_bk',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'🛟 '+T('पूर्ण बॅकअप','Full backup')),
+    h('div',{class:'small muted'},T('संपूर्ण ॲपचा डेटा (बिलं, SKU, दुकानं, स्टाफ, एक्सपायरी, हिशोब, मंजुऱ्या, tasks, सेटिंग्ज…) एका Excel फाईलमध्ये. फोटो Google Drive मध्येच राहतात, फाईलमध्ये त्यांच्या लिंक असतात.','All app data (bills, SKUs, shops, staff, expiry, hisaab, approvals, tasks, settings…) in one Excel file. Photos stay in Google Drive; the file keeps their links.')),
+    h('div',{class:'small'},T('या फोनवरून शेवटचा बॅकअप: ','Last backup from this phone: ')+(last?fmtDT(last):T('कधीच नाही','never'))),
+    h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},
+      h('button',{class:'btn primary',id:'bk_dl',onclick:async function(){this.disabled=true;try{const n=await bkDownload((f,t)=>bkSetP('bk_p',f,t));if(n)toast(T('बॅकअप फाईल सेव्ह झाली ✅','Backup file saved ✅'))}catch(e){toast(T('बॅकअप बनला नाही: ','Backup failed: ')+errMsg(e),true)}this.disabled=false;bkSetP('bk_p',1,'');schedule()}},'⬇️ '+T('आत्ता बॅकअप डाउनलोड करा','Download backup now')),
+      isMain()?h('button',{class:'btn',id:'bk_drive',onclick:async function(){this.disabled=true;try{const r=await window.__api('backup.now',{});toast('☁️ '+T('Drive वर बॅकअप झाला ✅ ','Backed up to Drive ✅ ')+(r.msg||''))}catch(e){toast(/Backup स्क्रिप्ट|unknown op/.test(String(e&&e.message))?T('Google Sheet मध्ये Backup स्क्रिप्ट अजून लावलेली नाही','The Backup script is not installed in the Google Sheet yet'):((e&&e.message)||errMsg(e)),true)}this.disabled=false}},'☁️ '+T('Drive वर आत्ता बॅकअप','Backup to Drive now')):'',
+      isMain()?h('button',{class:'btn',id:'bk_up',onclick:restoreSheet},'⬆️ '+T('बॅकअप अपलोड (रिस्टोअर)','Upload backup (restore)')):''),
+    bkProg('bk_p'),
+    h('div',{class:'small muted'},T('रोज रात्रीचा आपोआप बॅकअप Google Drive मध्ये होतो (Google Sheet मध्ये Backup स्क्रिप्ट चालू केल्यावर).','The automatic nightly backup goes to Google Drive (after the Backup script is switched on in the Google Sheet).')))}
+function restoreSheet(){if(!isMain())return;
+  const st={file:null,cur:null,cmp:null,mode:'missing',pin:'',busy:false,err:'',res:null};
+  openSheet('⬆️ '+T('बॅकअप रिस्टोअर','Restore backup'),(body,foot,draw)=>{
+    body.append(h('div',{class:'small muted'},T('आधी फाईल तपासली जाईल आणि काय बदलेल ते दिसेल. तुम्ही "रिस्टोअर करा" दाबेपर्यंत काहीही बदलत नाही. ॲपमध्ये असलेलं पण फाईलमध्ये नसलेलं काहीही काढलं जात नाही.','The file is checked first and you see what will change. Nothing changes until you press "Restore". Nothing in the app that is missing from the file is removed.')),
+      h('input',{type:'file',id:'rs_f',accept:'.xlsx',disabled:st.busy,onchange:async e=>{const f=e.target.files[0];if(!f)return;st.busy=true;st.err='';st.res=null;draw();
+        try{await loadXL();const wb=XL.read(await f.arrayBuffer(),{type:'array'});st.file=bkParse(wb);
+          bkSetP('rs_p',0,T('ॲपमधला सध्याचा डेटा आणत आहे…','Fetching current app data…'));st.cur=await bkFetchAll((x,t)=>bkSetP('rs_p',x,t));st.cmp=bkCompare(st.file.cols,st.cur)}
+        catch(err){st.err=err.message||String(err);st.file=null}st.busy=false;draw()}}),
+      bkProg('rs_p'),st.busy?h('div',{class:'muted small'},T('तपासत आहे…','Checking…')):'',
+      st.err?h('div',{class:'card flat',style:'border-color:var(--bad);color:var(--bad)'},st.err):'');
+    if(st.cmp&&!st.res){const C=st.cmp,tot=k=>BK_COLS.reduce((a,c)=>a+(k==='same'?C[c].same:C[c][k].length),0);
+      body.append(h('div',{class:'small'},T('फाईल: ','File: ')+st.file.date+' · '+st.file.by),
+        h('div',{class:'grid'},kpi(T('नवीन (ॲपमध्ये नाहीत)','New (not in app)'),tot('add')),kpi(T('वेगळे','Different'),tot('diff')),kpi(T('सारखे','Same'),tot('same'))),
+        h('div',{class:'tblw'},h('table',{id:'rs_tbl'},h('thead',null,h('tr',null,[T('भाग','Part'),T('नवीन','New'),T('वेगळे','Diff'),T('सारखे','Same')].map((x,i)=>h('th',{class:i?'r':''},x)))),
+          h('tbody',null,BK_COLS.filter(c=>C[c].add.length||C[c].diff.length||C[c].same).map(c=>h('tr',null,h('td',null,BK_NAME[c]),h('td',{class:'r'},C[c].add.length),h('td',{class:'r'},C[c].diff.length),h('td',{class:'r'},C[c].same)))))),
+        h('h3',null,T('कसं रिस्टोअर करायचं?','How to restore?')),
+        h('div',{class:'chips'},[['missing','✅ '+T('फक्त नसलेलं जोडा (सुरक्षित)','Only add missing (safe)')],['all','⚠ '+T('नसलेलं जोडा + वेगळं बदला','Add missing + replace different')]].map(([k,l])=>h('button',{class:'chip',id:'rs_m_'+k,'aria-pressed':String(st.mode===k),onclick:()=>{st.mode=k;draw()}},l))),
+        st.mode==='all'?h('div',{class:'small',style:'color:var(--bad)'},T('वेगळ्या नोंदी फाईलप्रमाणे बदलल्या जातील. आधी ॲपचा सध्याचा बॅकअप आपोआप डाउनलोड होईल.','Different entries will be replaced from the file. A backup of the current app is downloaded first automatically.')):'',
+        st.mode==='all'?h('label',{class:'f'},T('मुख्य ॲडमिन PIN','Main admin PIN'),h('input',{id:'rs_pin',type:'password',autocomplete:'off',value:st.pin,oninput:e=>st.pin=e.target.value})):'',
+        h('div',{class:'small muted'},T('स्टाफचे PIN/पासवर्ड बॅकअपमध्ये नसतात; ते "खाती" मधूनच राहतात.','Staff PINs/passwords are not in the backup; they stay in "Staff accounts".')));}
+    if(st.res)body.append(h('div',{class:'card flat',id:'rs_done',style:'border-color:'+(st.res.fail.length?'var(--bad)':'var(--good)')},h('b',null,(st.res.fail.length?'⚠ ':'✅ ')+st.res.done+T(' नोंदी लिहिल्या',' entries written')+(st.res.fail.length?' · '+st.res.fail.length+T(' झाल्या नाहीत',' failed'):'')),
+      st.res.fail.length?h('div',{class:'small'},st.res.fail.slice(0,10).join(' | '),h('div',null,T('पुन्हा तीच फाईल अपलोड करा, राहिलेल्या नोंदीच लिहिल्या जातील.','Upload the same file again; only the remaining entries will be written.'))):''));
+    foot.append(h('button',{class:'btn',onclick:closeSheet,disabled:st.busy},T('बंद','Close')));
+    if(st.cmp&&!st.res)foot.append(h('button',{class:'btn primary',id:'rs_go',disabled:st.busy,onclick:async function(){
+      if(!navigator.onLine){toast(T('रिस्टोअरसाठी नेट लागतं','Restore needs internet'),true);return}
+      const C=st.cmp,list=[];BK_COLS.forEach(c=>{C[c].add.forEach(d=>list.push({c,...d}));if(st.mode==='all')C[c].diff.forEach(d=>list.push({c,...d}))});
+      if(!list.length){toast(T('लिहायला काही नाही — सगळं आधीच आहे','Nothing to write — everything is already there'));return}
+      if(st.mode==='all'){if(!st.pin){toast(T('PIN टाका','Enter PIN'),true);return}
+        try{await window.__api('pin.check',{pin:st.pin})}catch(e){toast(errMsg(e)||T('PIN चुकीचा','Wrong PIN'),true);return}}
+      st.busy=true;this.disabled=true;
+      try{if(st.mode==='all'){bkSetP('rs_p',0,T('आधी सध्याचा बॅकअप घेत आहे…','Taking a backup of the current data first…'));const ok=await bkDownload((x,t)=>bkSetP('rs_p',x,t),'before-restore');if(!ok){st.busy=false;draw();return}}
+        bkSetP('rs_p',0,T('लिहित आहे…','Writing…'));st.res=await bkWrite(list,(x,t)=>bkSetP('rs_p',x,T('लिहित आहे: ','Writing: ')+t));
+        if(window.__refresh)await window.__refresh()}
+      catch(e){toast(errMsg(e),true)}st.busy=false;draw();schedule()}},'⬆️ '+T('रिस्टोअर करा','Restore')));
+  });
+}
+
+/* ================= संध्याकाळी गोडाऊनमध्ये परत माल तपासणी ================= */
+const RREAS=()=>[['less',T('कमी आला','Came back less')],['more',T('जास्त आला','Came back more')],['shop',T('दुकानात राहिला','Left at shop')],['dmg',T('खराब/फुटला','Damaged')],['other',T('इतर','Other')]];
+const rcId=(d,u)=>d.replace(/-/g,'')+'_'+u;
+function rcBills(d,u){return Object.values(S.bills).filter(b=>!b.deleted&&b.deliveryDate===d&&mineB(b,u))}
+function rcLines(bills){const m={};
+  bills.forEach(b=>itemLines(b).forEach(x=>{const k=norm(x.name)+'|'+(num(x.mrp)||'')+'|'+norm(x.unit);
+    const a=m[k]=m[k]||{k,name:x.name,code:x.code||'',unit:x.unit||'',mrp:num(x.mrp)||'',went:0,given:0,pend:0};
+    a.went=r2(a.went+x.bq);if(b.outcome)a.given=r2(a.given+num(x.g));else a.pend=r2(a.pend+x.bq);if(!a.code&&x.code)a.code=x.code}));
+  return Object.values(m).map(a=>({...a,back:r2(a.went-a.given)})).sort((a,b)=>a.name.localeCompare(b.name))}
+function rcExp(bills){const ids=new Set(bills.map(b=>b.id));return Object.values(S.exp||{}).filter(e=>e.kind==='collected'&&ids.has(e.billId))}
+function rcView(){
+  const d=V.rcd||today(),ds=deliverers();
+  const rows=ds.map(u=>{const bl=rcBills(d,u.id),rc=(S.rchk||{})[rcId(d,u.id)];const diff=rc&&rc.status==='locked'?(rc.lines||[]).filter(l=>r2(num(l.counted)-l.back)!==0||num(l.dmg)).length:0;return{u,bl,rc,diff}}).filter(x=>x.bl.length||x.rc);
+  return h('div',{style:'display:contents'},
+    h('div',{class:'row sb'},h('h2',null,'🏬 '+T('परत माल तपासणी','Return goods check')),h('button',{class:'btn',id:'rc_xl',onclick:()=>rcExport()},'Excel')),
+    h('div',{class:'card flat'},h('label',{class:'f'},T('डिलिव्हरी तारीख','Delivery date'),h('input',{id:'rc_d',type:'date',value:d,onchange:e=>{V.rcd=e.target.value||today();schedule()}})),
+      h('div',{class:'small muted'},T('संध्याकाळी गाडी परत आली की प्रत्येक डिलिव्हरीवाल्याचा परत आलेला माल SKU प्रमाणे मोजा.','When the vehicle returns in the evening, count each delivery person\'s returned goods SKU-wise.'))),
+    rows.length?rows.map(x=>{const st=x.rc&&x.rc.status==='locked'?(x.diff?['bad','⚠ '+T('फरक: ','Diff: ')+x.diff]:['good','✅ '+T('तपासलं','Checked')]):x.rc?['warn','📝 '+T('अर्धवट','Draft')]:['warn','⏳ '+T('बाकी','Pending')];
+      const pend=x.bl.filter(b=>!b.outcome).length;
+      return h('div',{class:'card',id:'rc_'+x.u.id,style:'cursor:pointer',onclick:()=>rcSheet(d,x.u.id)},h('div',{class:'row sb'},h('div',null,h('b',null,x.u.name),h('div',{class:'small muted'},x.bl.length+T(' बिलं',' bills')+(pend?' · '+pend+T(' अजून बाकी',' still pending'):''))),h('span',{class:'pill '+st[0]},st[1])))}):h('div',{class:'card empty'},T('या तारखेला कोणालाच बिलं नेमलेली नाहीत','No bills assigned on this date')))}
+function rcSheet(d,uid){
+  const id=rcId(d,uid),u=S.users[uid]||{};
+  const old=(S.rchk||{})[id];
+  const st={lines:null,dmgImg:old&&old.dmgImg||'',note:old&&old.note||'',gPin:'',bPin:'',busy:false,scan:false};
+  openSheet('🏬 '+(u.name||'')+' · '+fmtD(d),(body,foot,draw)=>{
+    const rc=(S.rchk||{})[id],locked=rc&&rc.status==='locked',bills=rcBills(d,uid);
+    if(!st.lines){const base=locked?rc.lines:rcLines(bills),prev={};(rc&&rc.lines||[]).forEach(l=>prev[l.k]=l);
+      st.lines=base.map(l=>({...l,counted:prev[l.k]&&prev[l.k].counted!==''&&prev[l.k].counted!=null?prev[l.k].counted:'',dmg:prev[l.k]?prev[l.k].dmg||'':'',reason:prev[l.k]?prev[l.k].reason||'':''}))}
+    const L=st.lines,diffOf=l=>l.counted===''?null:r2(num(l.counted)+num(l.dmg)-l.back);
+    const pend=bills.filter(b=>!b.outcome),ex=rcExp(bills);
+    const tot=k=>r2(L.reduce((a,l)=>a+num(l[k]),0));
+    body.append(
+      locked?h('div',{class:'card flat',id:'rc_lock',style:'border-color:var(--good)'},'🔒 '+T('तपासणी पूर्ण: ','Check done: ')+(rc.godown?rc.godown.name+' · '+fmtDT(rc.godown.at):'')+(rc.boy?' · '+T('डिलिव्हरीवाल्याची सही ✓','delivery person signed ✓'):'')):'',
+      pend.length?h('div',{class:'card flat',style:'border-color:var(--bad);color:var(--bad)'},'⚠ '+pend.length+T(' बिलांची डिलिव्हरी/कॅन्सल नोंद अजून बाकी. त्यांचा पूर्ण माल "परत यायला हवा" मध्ये धरला आहे.',' bills still have no delivered/cancelled entry. All their goods are counted as "should come back".')):'',
+      h('div',{class:'grid'},kpi(T('गेला','Went'),fmtQ(tot('went'))),kpi(T('दिला','Given'),fmtQ(tot('given'))),kpi(T('परत यायला हवा','Should return'),fmtQ(tot('back')))),
+      !locked?h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},
+        h('button',{class:'btn good',id:'rc_allok',onclick:()=>{L.forEach(l=>{l.counted=l.back;l.dmg='';l.reason=''});draw()}},'✓ '+T('सगळं बरोबर','All correct')),
+        ('BarcodeDetector' in window)?h('button',{class:'btn',id:'rc_scan',onclick:()=>rcScan(L,draw)},'📷 '+T('बारकोड स्कॅन','Scan barcode')):''):'',
+      h('div',{class:'tblw'},h('table',{id:'rc_tbl'},h('thead',null,h('tr',null,[T('SKU','SKU'),T('गेला','Went'),T('दिला','Given'),T('परत हवा','Should'),T('मोजले','Counted'),T('खराब','Damaged'),T('फरक','Diff')].map((x,i)=>h('th',{class:i?'r':''},x)))),
+        h('tbody',null,L.map((l,i)=>rcRow(l,i,locked,diffOf,draw))))),
+      ex.length?h('div',{class:'card flat',id:'rc_exp',style:'border-color:#5b21b6'},h('b',null,'📦 '+T('एक्सपायरी माल (फ्रेश मालात मिसळू नका)','Expiry goods (keep separate from fresh goods)')),
+        ex.map(e=>h('div',{class:'small'},e.shopName+' · '+inr(num(e.total))+' · '+elines(e).map(x=>x.sku+' × '+x.qty).join(', ')))):'',
+      !locked&&assetsApi?h('label',{class:'f'},'📷 '+T('खराब मालाचा फोटो (ऐच्छिक)','Photo of damaged goods (optional)'),h('input',{type:'file',id:'rc_f',accept:'image/*',capture:'environment',onchange:async e=>{const f=e.target.files[0];if(!f)return;st.busy=true;draw();try{const blob=await shrink(f);const r=await assetsApi.upload(blob,{type:'image/jpeg'});st.dmgImg=r.id}catch(err){toast(T('फोटो जोडता आला नाही','Could not add photo'),true)}st.busy=false;draw()}})):'',
+      st.dmgImg?h('img',{src:window.__blob(st.dmgImg),alt:'damaged',style:'max-width:100%;max-height:160px;border-radius:8px'}):'',
+      locked?(rc.note?h('div',{class:'small'},'📝 '+rc.note):''):h('label',{class:'f'},T('शेरा (ऐच्छिक)','Remark (optional)'),h('input',{id:'rc_n',value:st.note,oninput:e=>st.note=e.target.value})),
+      !locked?h('div',{class:'card flat'},h('b',null,'✍️ '+T('दोघांची PIN-सही','Both sign with PIN')),
+        h('div',{class:'fields'},h('label',{class:'f'},T('गोडाऊन (तुमचा PIN)','Godown (your PIN)'),h('input',{id:'rc_gp',type:'password',autocomplete:'off',inputmode:'numeric',value:st.gPin,oninput:e=>st.gPin=e.target.value})),
+          h('label',{class:'f'},(u.name||'')+T(' चा PIN',' PIN'),h('input',{id:'rc_bp',type:'password',autocomplete:'off',inputmode:'numeric',value:st.bPin,oninput:e=>st.bPin=e.target.value})))):'');
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')));
+    if(!locked)foot.append(h('button',{class:'btn',id:'rc_draft',disabled:st.busy,onclick:async()=>{if(await wr('rchk',id,{date:d,uid,lines:L,status:'draft',note:st.note,dmgImg:st.dmgImg||null,at:Date.now()},'माल तपासणी (अर्धवट)'))toast(T('सेव्ह झालं, नंतर पूर्ण करा','Saved, finish later'))}},'💾 '+T('नंतर पूर्ण करू','Finish later')),
+      h('button',{class:'btn primary',id:'rc_lockgo',disabled:st.busy,onclick:async function(){
+        if(L.some(l=>l.counted==='')){toast(T('सगळ्या ओळींचे मोजलेले नग भरा (किंवा "सगळं बरोबर" दाबा)','Fill counted qty for every line (or press "All correct")'),true);return}
+        if(L.some(l=>(diffOf(l)||num(l.dmg))&&!l.reason)){toast(T('फरक असलेल्या ओळींचं कारण निवडा','Choose a reason for lines with a difference'),true);return}
+        if(!st.gPin||!st.bPin){toast(T('दोघांचे PIN टाका','Enter both PINs'),true);return}
+        this.disabled=true;
+        if(!navigator.onLine){toast(T('तपासणी पूर्ण करायला नेट लागतं','Finishing the check needs internet'),true);this.disabled=false;return}
+        if(window.__me&&window.__me.role==='admin'){ /* मुख्य ॲडमिन खातं: सर्व्हर PIN तपासत नाही, म्हणून इथे तपासा */
+          try{await window.__api('pin.check',{pin:st.gPin})}catch(e){toast(T('गोडाऊनचा PIN चुकीचा','Godown PIN is wrong'),true);this.disabled=false;return}
+          if(!(await window.__pinOk(u.phone,st.bPin))){toast((u.name||'')+T(' चा PIN चुकीचा',' PIN is wrong'),true);this.disabled=false;return}}
+        const now=Date.now(),cur0=(S.rchk||{})[id];
+        const doc={date:d,uid,lines:L,status:'locked',note:st.note,dmgImg:st.dmgImg||null,bills:bills.map(b=>b.id),godown:{id:ME.id,name:ME.name,at:now},boy:{id:uid,name:u.name||'',at:now},at:now,upd:{by:ME.name,at:now},hist:[...((cur0&&cur0.hist)||[]).slice(-19),{w:'माल तपासणी पूर्ण',by:ME.name,at:now}]};
+        try{await db.doc('rchk/'+id).set(doc,{pin:st.bPin,gpin:st.gPin})}catch(e){toast(errMsg(e),true);st.bPin='';st.gPin='';this.disabled=false;draw();return}
+        for(const b of bills){const has=b.outcome==='cancelled'||(b.returned&&b.returned.length);if(has&&!b.retRecv)await retRecvSet(b,true)}
+        toast(T('तपासणी पूर्ण 🔒 परत माल बिलांवर ✓ केला','Check done 🔒 returned goods ticked on bills'));closeSheet();schedule()}},'🔒 '+T('तपासणी पूर्ण करा','Finish check')));
+    else if(isMain())foot.append(h('button',{class:'btn',id:'rc_unlock',onclick:()=>{closeSheet();noteSheet(T('तपासणी पुन्हा उघडा','Reopen check'),T('कारण','Reason'),true,async r=>{const ok=await wr('rchk',id,{status:'draft',reopen:{by:ME.name,at:Date.now(),why:r}},'तपासणी पुन्हा उघडली: '+r);schedule();return ok},T('पुन्हा उघडा','Reopen'),true)}},'🔓 '+T('पुन्हा उघडा','Reopen')));
+  });
+}
+function rcRow(l,i,locked,diffOf,draw){const df=diffOf(l);
+  const upd=()=>{const t=document.getElementById('rcd_'+i);const v=diffOf(l);if(t){t.textContent=v==null?'':v>0?'+'+fmtQ(v):fmtQ(v);t.style.color=v?'var(--bad)':'var(--good)'}};
+  const cnt=locked?fmtQ(num(l.counted)):h('input',{id:'rcc_'+i,type:'number',inputmode:'decimal',min:0,value:l.counted,style:'width:70px',oninput:e=>{l.counted=e.target.value===''?'':num(e.target.value);upd()},onchange:()=>draw()});
+  const dmg=locked?(num(l.dmg)?fmtQ(num(l.dmg)):'—'):h('input',{id:'rcm_'+i,type:'number',inputmode:'decimal',min:0,value:l.dmg,style:'width:60px',oninput:e=>{l.dmg=e.target.value===''?'':num(e.target.value)},onchange:()=>draw()});
+  const name=h('td',null,l.name,(l.code||l.mrp)?h('div',{class:'small muted'},[l.code,l.mrp?'MRP '+l.mrp:''].filter(Boolean).join(' · ')):'',l.pend?h('div',{class:'small',style:'color:var(--bad)'},T('बाकी बिलांतून ','from pending bills ')+fmtQ(l.pend)):'');
+  const tr1=h('tr',{id:'rcl_'+i,style:df?'background:rgba(225,29,72,.08)':''},name,h('td',{class:'r'},fmtQ(l.went)),h('td',{class:'r'},fmtQ(l.given)),h('td',{class:'r',style:'font-weight:700'},fmtQ(l.back)),h('td',{class:'r'},cnt),h('td',{class:'r'},dmg),
+    h('td',{class:'r',id:'rcd_'+i,style:'font-weight:700;color:'+(df?'var(--bad)':'var(--good)')},df==null?'':df>0?'+'+fmtQ(df):fmtQ(df)));
+  if(!(df||num(l.dmg)))return tr1;
+  const rs=locked?h('span',{class:'small',style:'color:var(--bad)'},T('कारण: ','Reason: ')+((RREAS().find(r=>r[0]===l.reason)||['',l.reason||'—'])[1])):
+    h('select',{id:'rcr_'+i,onchange:e=>{l.reason=e.target.value}},h('option',{value:''},T('— फरकाचं कारण निवडा * —','— choose reason for difference * —')),RREAS().map(r=>h('option',{value:r[0],selected:l.reason===r[0]},r[1])));
+  return [tr1,h('tr',null,h('td',{colspan:7},rs))]}
+/* बारकोड: SKU Code जुळला की मोजलेले नग +1 */
+async function rcScan(L,draw){let stream=null,stop=false;
+  const det=new window.BarcodeDetector();const v=h('video',{playsinline:true,muted:true,style:'width:100%;border-radius:10px;background:#000'});const msg=h('div',{class:'small',id:'sc_msg'},T('बारकोड कॅमेऱ्यासमोर धरा','Hold the barcode in front of the camera'));
+  const ov=h('div',{id:'sc_ov',style:'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.85);display:flex;flex-direction:column;gap:10px;padding:16px;justify-content:center'},v,msg,h('button',{class:'btn primary',id:'sc_done',onclick:()=>{stop=true}},T('झालं','Done')));
+  document.body.append(ov);
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=stream;await v.play()}catch(e){msg.textContent=T('कॅमेरा उघडता आला नाही','Could not open camera');stop=true}
+  let last='',lastAt=0;
+  while(!stop){try{const r=await det.detect(v);if(r&&r[0]){const c=String(r[0].rawValue||'').trim();if(c&&(c!==last||Date.now()-lastAt>1500)){last=c;lastAt=Date.now();
+      const l=L.find(x=>x.code&&String(x.code).trim()===c);if(l){l.counted=num(l.counted)+1;msg.textContent='✓ '+l.name+' = '+l.counted;try{navigator.vibrate&&navigator.vibrate(60)}catch(_){}}else msg.textContent='✕ '+c+T(' — हा Code यादीत नाही',' — code not in list')}}}catch(e){}
+    await new Promise(r=>setTimeout(r,250))}
+  if(stream)stream.getTracks().forEach(t=>t.stop());ov.remove();draw()}
+function rcExport(){const R=rg('rcx','month');const rows=[[T('तारीख','Date'),T('डिलिव्हरीवाला','Delivery person'),'SKU Code',T('SKU','SKU'),'MRP',T('गेला','Went'),T('दिला','Given'),T('परत हवा','Should return'),T('मोजले','Counted'),T('खराब','Damaged'),T('फरक','Diff'),T('कारण','Reason'),T('स्थिती','Status'),T('तपासणारा','Checked by'),T('वेळ','Time'),T('शेरा','Remark')]];
+  Object.values(S.rchk||{}).filter(r=>inR(r.date,R)).sort((a,b)=>(a.date+uName(a.uid)).localeCompare(b.date+uName(b.uid))).forEach(r=>(r.lines||[]).forEach(l=>rows.push([fmtD(r.date),uName(r.uid),l.code||'',l.name,l.mrp||'',l.went,l.given,l.back,l.counted===''?'':num(l.counted),num(l.dmg)||'',l.counted===''?'':r2(num(l.counted)+num(l.dmg)-l.back),(RREAS().find(x=>x[0]===l.reason)||['',l.reason||''])[1],r.status==='locked'?T('पूर्ण','Done'):T('अर्धवट','Draft'),r.godown?r.godown.name:'',r.godown?fmtDT(r.godown.at):'',r.note||''])));
+  dlXlsx(T('परत माल तपासणी ','Return check ')+fmtD(R.from).replace(/\//g,'-')+' to '+fmtD(R.to).replace(/\//g,'-')+'.xlsx',[[T('तपासणी','Check'),rows]])}
+
+/* ================= अपूर्ण दुकानं ================= */
+function shopGaps(s,plan){const g=[];const info=s;
+  if(!str(info.phone))g.push(['phone',T('फोन','Phone')]);
+  if(!(info.lat!=null&&info.lng!=null)&&!(plan&&plan.pos&&plan.pos[s.id]))g.push(['loc',T('location','Location')]);
+  if(!info.photo)g.push(['photo',T('फोटो','Photo')]);
+  if(!str(info.landmark))g.push(['lm','Landmark']);
+  return g}
+function shopStats(){const plan=routePlan();const l=Object.values(S.shops).filter(s=>s.active!==false&&!s.office);
+  const rows=l.map(s=>({s,g:shopGaps(s,plan)}));const tot=rows.length*4,have=rows.reduce((a,r)=>a+4-r.g.length,0);
+  return{rows,pct:tot?Math.round(have*100/tot):100,bad:rows.filter(r=>r.g.length)}}
+function shopGapCard(){if(!isAdm())return null;const x=shopStats();if(!x.rows.length)return null;
+  return h('div',{class:'card',id:'sg_card',style:'cursor:pointer',onclick:shopGapSheet},h('div',{class:'row sb'},h('h3',{style:'margin:0'},'🏪 '+T('दुकानांची माहिती','Shop details')),h('b',{style:'color:'+(x.pct>=90?'var(--good)':x.pct>=60?'var(--warn,#d97706)':'var(--bad)')},x.pct+'% '+T('पूर्ण','complete'))),
+    h('div',{style:'height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0'},h('div',{style:'height:100%;width:'+x.pct+'%;background:var(--good)'})),
+    h('div',{class:'small muted'},x.bad.length+T(' दुकानांची माहिती अपूर्ण — यादी बघा →',' shops have missing details — see list →')))}
+function shopGapSheet(){openSheet('🏪 '+T('अपूर्ण दुकानं','Incomplete shops'),(body,foot,draw)=>{const x=shopStats(),f=V.sgf||'';
+  const l=x.bad.filter(r=>!f||r.g.some(g=>g[0]===f)).sort((a,b)=>b.g.length-a.g.length||a.s.name.localeCompare(b.s.name));
+  body.append(h('div',{class:'small muted'},T('डिलिव्हरीवाला अशा दुकानात गेला की त्याला माहिती भरायची आठवण येते.','When a delivery person visits such a shop, they get a reminder to fill these.')),
+    h('div',{class:'chips'},[['',T('सगळी','All')],['phone','📞 '+T('फोन नाही','No phone')],['loc','📍 '+T('location नाही','No location')],['photo','📷 '+T('फोटो नाही','No photo')],['lm','🪧 '+T('landmark नाही','No landmark')]].map(([k,lb])=>h('button',{class:'chip',id:'sgf_'+(k||'all'),'aria-pressed':String(f===k),onclick:()=>{V.sgf=k;draw()}},lb+' '+x.bad.filter(r=>!k||r.g.some(g=>g[0]===k)).length))),
+    l.length?h('div',{class:'tblw'},h('table',{id:'sg_tbl'},h('thead',null,h('tr',null,h('th',null,T('दुकान','Shop')),h('th',null,T('काय नाही','Missing')))),
+      h('tbody',null,l.slice(0,300).map(r=>h('tr',null,h('td',null,r.s.name,r.s.area?h('div',{class:'small muted'},r.s.area):''),h('td',null,r.g.map(g=>h('span',{class:'pill warn',style:'margin:1px'},g[1])))))))):h('div',{class:'small muted'},T('सगळी दुकानं पूर्ण 👍','All shops complete 👍')));
+  foot.append(h('button',{class:'btn',onclick:()=>{const rows=[[T('दुकान','Shop'),T('भाग','Area'),T('फोन','Phone'),'Location',T('फोटो','Photo'),'Landmark']];x.rows.forEach(r=>{const has=k=>r.g.some(g=>g[0]===k)?'✕':'✓';rows.push([r.s.name,r.s.area||'',has('phone'),has('loc'),has('photo'),has('lm')])});dlXlsx(T('दुकानांची माहिती','Shop details')+'.xlsx',[[T('दुकानं','Shops'),rows]])}},'Excel'),h('button',{class:'btn primary',onclick:closeSheet},T('बंद','Close')))})}
+function shopGapChip(b){if(b.outcome)return '';const inf=shopInfo(b)||{};const g=[];if(!inf.photo)g.push(['photo',T('फोटो','Photo')]);if(!str(inf.landmark))g.push(['lm','Landmark']);if(!g.length)return '';
+  return h('button',{class:'pill warn',id:'sgc_'+b.id,style:'border:0;cursor:pointer;align-self:flex-start',onclick:()=>shopInfoSheet(b)},'⚠ '+T('दुकान माहिती भरा: ','Fill shop details: ')+g.map(x=>x[1]).join(', '))}
+/* ================= डिलिव्हरीवाल्याचा महिन्याचा रिपोर्ट ================= */
+function monthRep(ym){const from=ym+'-01',to=addDays(isoOf(new Date(+ym.slice(0,4),+ym.slice(5,7),1)),-1);const per=dayAgg(from,to);const days=[];for(let d=from;d<=to;d=addDays(d,1))days.push(d);
+  return deliverers().map(u=>{const p=per[u.id]||{n:0,del:0,canN:0,can:0,part:0,net:0,gross:0,coll:0,diff:null,pend:0};
+    const myB=Object.values(S.bills).filter(b=>b.deliveryDate>=from&&b.deliveryDate<=to&&owner(b)===u.id);
+    const partN=myB.filter(b=>b.outcome==='delivered'&&b.partial).length;
+    const bDays=[...new Set(myB.map(b=>b.deliveryDate))];const noHis=bDays.filter(d=>!S.settle[d+'_'+u.id]).length;
+    let diffSum=0,diffDays=0;bDays.forEach(d=>{const a=dayAgg(d)[u.id];if(a&&a.diff!=null&&Math.abs(a.diff)>=1){diffSum=r2(diffSum+a.diff);diffDays++}});
+    let bounce=0;Object.values(S.bills).forEach(b=>(b.pays||[]).forEach(x=>{if(x.mode==='cheque'&&x.by===u.id&&hvChk(b.id,x.at)==='bounced'&&isoOf(new Date(x.at))>=from&&isoOf(new Date(x.at))<=to)bounce++}));
+    myB.forEach(b=>{if(b.payMode==='cheque'&&b.chq&&hvChk(b.id,b.doneAt)==='bounced')bounce++});
+    const tk=Object.values(S.task||{}).filter(t=>!t.deleted&&t.to===u.id&&(t.date||'')>=from&&(t.date||'')<=to);const tDone=tk.filter(t=>t.status==='done');const tOnTime=tDone.filter(t=>!t.due||(t.doneAt||0)<=tDueMs(t));
+    const rc=Object.values(S.rchk||{}).filter(r=>r.uid===u.id&&r.date>=from&&r.date<=to&&r.status==='locked');const rcDiff=rc.filter(r=>(r.lines||[]).some(l=>r2(num(l.counted)+num(l.dmg)-l.back)!==0)).length;
+    return{u,n:p.n,del:p.del||0,part:partN,canN:p.canN||0,can:p.can||0,gross:p.gross||0,net:p.net||0,coll:r2(p.coll||0),diffSum,diffDays,noHis,bDays:bDays.length,bounce,tk:tk.length,tDone:tDone.length,tOnTime:tOnTime.length,rc:rc.length,rcDiff}}).filter(r=>r.n||r.tk||r.rc)}
+const MRH=()=>[T('डिलिव्हरीवाला','Delivery person'),T('कामाचे दिवस','Work days'),T('एकूण बिलं','Bills'),T('डिलिव्हर','Delivered'),T('अर्धवट','Partial'),T('कॅन्सल','Cancelled'),T('कॅन्सल रक्कम','Cancelled amt'),T('वसूल करायचे','To collect'),T('जमा केले','Deposited'),T('हिशोब फरक (एकूण)','Hisaab diff (total)'),T('फरकाचे दिवस','Days with diff'),T('हिशोब न भरलेले दिवस','Days without hisaab'),T('बाउन्स चेक','Bounced cheques'),'Tasks',T('Tasks पूर्ण','Tasks done'),T('वेळेवर','On time'),T('माल तपासणी','Goods checks'),T('तपासणीत फरक','Checks with diff')];
+const mrRow=r=>[r.u.name,r.bDays,r.n,r.del,r.part,r.canN,r.can,r.net,r.coll,r.diffSum,r.diffDays,r.noHis,r.bounce,r.tk,r.tDone,r.tOnTime,r.rc,r.rcDiff];
+function monthSheet(){const st={ym:today().slice(0,7)};
+  openSheet('📅 '+T('डिलिव्हरीवाल्यांचा महिन्याचा रिपोर्ट','Monthly delivery report'),(body,foot,draw)=>{const R=monthRep(st.ym);
+    body.append(h('label',{class:'f'},T('महिना','Month'),h('input',{id:'mr_m',type:'month',value:st.ym,onchange:e=>{st.ym=e.target.value||today().slice(0,7);draw()}})),
+      R.length?h('div',null,R.map(r=>h('div',{class:'card flat',id:'mr_'+r.u.id},h('div',{class:'row sb'},h('b',null,r.u.name),h('span',{class:'small muted'},r.bDays+T(' दिवस',' days'))),
+        h('div',{class:'grid'},kpi(T('बिलं','Bills'),r.n,r.del+' ✓ · '+r.part+T(' अर्धवट',' partial')+' · '+r.canN+' ✕'),kpi(T('जमा / वसूल','Deposited / due'),inr(r.coll),T('वसूल करायचे ','To collect ')+inr(r.net)),
+          kpi(T('हिशोब फरक','Hisaab diff'),inr(r.diffSum),r.diffDays+T(' दिवस',' days'),r.diffSum?'bad':''),kpi(T('हिशोब न भरलेले','No hisaab'),r.noHis+T(' दिवस',' days'),'',r.noHis?'bad':'')),
+        h('div',{class:'small'},'🧾 '+T('बाउन्स चेक: ','Bounced cheques: ')+r.bounce+' · 📌 Tasks: '+r.tDone+'/'+r.tk+' ('+T('वेळेवर ','on time ')+r.tOnTime+') · 🏬 '+T('माल तपासणी: ','Goods checks: ')+r.rc+(r.rcDiff?' · ⚠ '+r.rcDiff+T(' फरक',' diff'):''))))):h('div',{class:'small muted'},T('या महिन्यात काही नाही','Nothing this month')));
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')),h('button',{class:'btn primary',id:'mr_xl',onclick:()=>dlXlsx(T('महिन्याचा रिपोर्ट ','Monthly report ')+st.ym+'.xlsx',[[st.ym,[MRH(),...monthRep(st.ym).map(mrRow)]]])},'Excel'))})}
+
+/* ================= PIN / पासवर्ड व्यवस्थापन ================= */
+const isOwnerAdm=()=>!!(window.__me&&window.__me.role==='admin');
+const weakPin=p=>!/^\d{4,6}$/.test(p)?T('PIN 4 ते 6 अंकी हवा','PIN must be 4 to 6 digits'):/^(\d)\1+$/.test(p)?T('सगळे अंक सारखे चालणार नाहीत','All-same digits are not allowed'):('0123456789'.includes(p)||'9876543210'.includes(p))?T('1234 / 4321 सारखा PIN चालणार नाही','Sequences like 1234 are not allowed'):'';
+function genPin(){let p='';do{p=String(Math.floor(100000+Math.random()*900000))}while(weakPin(p));return p}
+function myPinSheet(){const adm=isOwnerAdm();const st={o:'',n:'',n2:'',err:'',busy:false,rc:''};
+  openSheet('🔑 '+(adm?T('ॲडमिन पासवर्ड बदला','Change admin password'):T('माझा PIN बदला','Change my PIN')),(body,foot,draw)=>{
+    if(st.rc){body.append(h('div',{class:'card flat',id:'rc_box',style:'border-color:var(--bad)'},h('b',null,'✅ '+T('पासवर्ड बदलला','Password changed')),
+      h('div',{class:'small',style:'margin-top:6px'},T('हा Recovery code वहीत लिहून ठेवा. पासवर्ड विसरलात तर लॉगिन पानावरच्या "PIN / पासवर्ड विसरलो?" मध्ये तो लागेल. तो पुन्हा दिसणार नाही.','Write this recovery code down. You will need it in "Forgot PIN / password?" on the login page if you forget the password. It will not be shown again.')),
+      h('div',{id:'rc_code',style:'font:800 26px monospace;letter-spacing:3px;margin:10px 0;color:var(--bad)'},st.rc)));
+      foot.append(h('button',{class:'btn primary',id:'rc_ok',onclick:closeSheet},T('मी लिहून ठेवला','I have written it down')));return}
+    const pin=!adm;const inp=(id,ph,k)=>h('input',{id,type:'password',autocomplete:'off',inputmode:pin?'numeric':'text',placeholder:ph,value:st[k],oninput:e=>st[k]=e.target.value});
+    body.append(h('div',{class:'small muted'},adm?T('किमान 8 अक्षरं. बदलल्यावर इतर फोनवरचं ॲडमिन लॉगिन बंद होईल.','At least 8 characters. Admin logins on other phones will be closed.'):T('4 ते 6 अंक. 1234, 1111 सारखा सोपा PIN चालणार नाही. तुमचा PIN कोणालाच दिसत नाही.','4 to 6 digits. Easy PINs like 1234 or 1111 are not allowed. Nobody can see your PIN.')),
+      h('label',{class:'f'},adm?T('जुना पासवर्ड','Current password'):T('जुना PIN','Current PIN'),inp('mp_o','','o')),
+      h('label',{class:'f'},adm?T('नवीन पासवर्ड','New password'):T('नवीन PIN','New PIN'),inp('mp_n','','n')),
+      h('label',{class:'f'},adm?T('पुन्हा नवीन पासवर्ड','New password again'):T('पुन्हा नवीन PIN','New PIN again'),inp('mp_n2','','n2')),
+      st.err?h('div',{id:'mp_err',style:'color:var(--bad)'},st.err):'');
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'mp_go',disabled:st.busy,onclick:async()=>{
+      st.err='';if(!navigator.onLine){st.err=T('यासाठी नेट लागतं','This needs internet');draw();return}
+      if(st.n!==st.n2){st.err=T('दोन्ही नवीन जुळत नाहीत','The two new entries do not match');draw();return}
+      if(adm&&st.n.length<8){st.err=T('पासवर्ड किमान 8 अक्षरी हवा','Password must be at least 8 characters');draw();return}
+      if(!adm){const w=weakPin(st.n);if(w){st.err=w;draw();return}}
+      st.busy=true;draw();
+      try{const r=adm?await window.__api('admin.change',{old:st.o,pw:st.n}):await window.__api('pin.change',{old:st.o,pin:st.n});
+        window.__setTok&&window.__setTok(r.tok);st.o=st.n=st.n2='';
+        if(adm){st.rc=r.recovery;st.busy=false;draw();return}
+        closeSheet();toast(T('PIN बदलला ✅','PIN changed ✅'))}
+      catch(e){st.err=(e&&e.message)||errMsg(e);st.busy=false;draw()}}},'✓ '+T('बदला','Change')));
+  })}
+const PLK=()=>({change:T('ने स्वतःचा PIN बदलला','changed own PIN'),reset:T('चा PIN रीसेट केला','PIN was reset'),forgot:T('ने PIN विसरल्याचं कळवलं','reported forgotten PIN'),admin:T('ॲडमिन पासवर्ड बदलला','admin password changed')});
+const pinReqs=()=>Object.values(S.pinlog||{}).filter(x=>x.kind==='forgot'&&x.status==='pending').sort((a,b)=>b.at-a.at);
+function pinResetSheet(uid,req){const u=S.users[uid]||{};const st={p:genPin(),err:'',busy:false,done:false};
+  openSheet('🔑 '+T('PIN रीसेट: ','Reset PIN: ')+(u.name||''),(body,foot,draw)=>{
+    if(st.done){body.append(h('div',{class:'card flat',id:'pr_done',style:'border-color:var(--good)'},h('b',null,'✅ '+T('नवीन तात्पुरता PIN','New temporary PIN')),h('div',{id:'pr_pin',style:'font:800 30px monospace;letter-spacing:4px;margin:8px 0'},st.p),
+      h('div',{class:'small'},T('हा PIN ','Tell this PIN to ')+(u.name||'')+T(' ला सांगा (फोनवर किंवा समोर). त्याने लॉगिन केलं की त्याला स्वतःचा नवीन PIN ठेवावा लागेल. त्यानंतर हा PIN चालणार नाही.',' (by phone or in person). After logging in they must set their own new PIN; this PIN stops working then.'))));
+      foot.append(h('button',{class:'btn primary',onclick:closeSheet},T('झालं','Done')));return}
+    body.append(h('div',{class:'small muted'},T('जुना PIN कोणालाच दिसत नाही. इथे नवीन तात्पुरता PIN ठेवा. त्याचं चालू असलेलं लॉगिन बंद होईल.','The old PIN cannot be seen by anyone. Set a new temporary PIN here. Their current login will be closed.')),
+      h('label',{class:'f'},T('तात्पुरता PIN (आपोआप बनवला, बदलू शकता)','Temporary PIN (auto-made, you can change it)'),h('input',{id:'pr_p',inputmode:'numeric',value:st.p,oninput:e=>st.p=e.target.value})),
+      st.err?h('div',{style:'color:var(--bad)'},st.err):'');
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'pr_go',disabled:st.busy,onclick:async()=>{const w=weakPin(st.p);if(w){st.err=w;draw();return}
+      st.busy=true;draw();try{await window.__api('pin.reset',{uid,pin:st.p,req:req||'',byName:ME.name});st.done=true;if(window.__refresh)window.__refresh()}catch(e){st.err=(e&&e.message)||errMsg(e)}st.busy=false;draw()}},'✓ '+T('PIN ठेवा','Set PIN')));
+  })}
+function pinCard(){if(!isMain())return null;const reqs=pinReqs(),log=Object.values(S.pinlog||{}).sort((a,b)=>b.at-a.at).slice(0,12);
+  const us=Object.values(S.users).filter(u=>u.active!==false&&(isOwnerAdm()||u.role!=='main')&&u.id!==ME.id).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  return h('div',{class:'card'+(reqs.length?' red':''),id:'set_pin',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'🔑 '+T('PIN व्यवस्थापन','PIN management')),
+    h('div',{class:'small muted'},T('कोणाचाही PIN कोणालाच दिसत नाही. स्टाफने PIN बदलला की इथे नोंद दिसते. विसरला तर इथून नवीन तात्पुरता PIN द्या.','Nobody can see anyone\'s PIN. When staff change their PIN it is logged here. If someone forgets, give a new temporary PIN from here.')),
+    reqs.length?h('div',{id:'pin_reqs'},h('b',{style:'color:var(--bad)'},'⚠ '+T('PIN विसरल्याच्या विनंत्या','Forgotten PIN requests')+' ('+reqs.length+')'),
+      ...reqs.map(x=>h('div',{class:'row sb',style:'gap:8px;padding:4px 0;border-top:1px solid var(--line)'},h('div',{class:'grow small'},h('b',null,x.name),' · '+(x.phone||'')+' · '+fmtDT(x.at),' ',x.verified?h('span',{class:'pill good'},'✅ Verified'):h('span',{class:'pill warn'},T('⚠ नंबर Verify नाही','⚠ number not verified'))),h('button',{class:'btn sm primary',id:'pq_'+x.id,onclick:()=>pinResetSheet(x.uid,x.id)},T('नवीन PIN द्या','Give new PIN'))))):'',
+    h('details',null,h('summary',{class:'small'},T('कोणाचाही PIN रीसेट करा','Reset anyone\'s PIN')+' ('+us.length+')'),
+      us.map(u=>h('div',{class:'row sb',style:'gap:8px;padding:3px 0'},h('span',{class:'small grow'},u.name+' · '+(ROLE[u.role]||'')),h('button',{class:'btn sm',id:'pr_'+u.id,onclick:()=>pinResetSheet(u.id)},T('रीसेट','Reset'))))),
+    log.length?h('div',{class:'small',id:'pin_log'},h('b',null,T('शेवटच्या नोंदी','Recent')),log.map(x=>h('div',{class:'muted'},fmtDT(x.at)+' · '+(x.kind==='admin'?'':x.name+' ')+(PLK()[x.kind]||x.kind)+(x.kind==='reset'&&x.byName?' ('+x.byName+')':'')+(x.kind==='forgot'?(x.status==='done'?' ✓':' ⏳'):'')))):'')}
+function pinBanner(){if(!isMain())return null;const n=pinReqs().length;if(!n)return null;
+  return h('div',{class:'card red',id:'pin_ban',style:'cursor:pointer',onclick:()=>{V.tab='set';schedule()}},h('b',null,'🔑 '+n+T(' जणांनी PIN विसरला — नवीन PIN द्या →',' people forgot their PIN — give a new PIN →')))}
+
+/* ================= मोबाइल नंबर Verify (WhatsApp) ================= */
+const isVer=u=>!!(u&&u.phoneVerified&&u.phoneVerified.phone&&String(u.phoneVerified.phone)===String(u.phone||''));
+const waNum=n=>{let d=String(n||'').replace(/\D/g,'');if(d.length===10)d='91'+d;return d};
+function verBanner(){if(!ME||isOwnerAdm())return null;const u=S.users[ME.id];if(!u||isVer(u))return null;const req=!!CFG().verifyReq&&!isMain();
+  return h('div',{class:'card'+(req?' red':' flat'),id:'ver_ban',style:'cursor:pointer;border-color:var(--warn,#d97706)',onclick:verifySheet},h('b',null,'📱 '+T('तुमचा मोबाइल नंबर Verify करा','Verify your mobile number')),
+    h('div',{class:'small'},req?T('Verify केल्याशिवाय ॲपमध्ये नोंद करता येणार नाही. इथे दाबा.','You cannot save entries until your number is verified. Tap here.'):T('एकदाच करायचं आहे, 1 मिनिट लागतो. इथे दाबा.','One time, takes a minute. Tap here.')))}
+function verifySheet(){const st={code:'',office:'',phone:'',err:'',busy:false};
+  openSheet('📱 '+T('नंबर Verify','Verify number'),(body,foot,draw)=>{const u=S.users[ME.id]||{};
+    if(isVer(u)){body.append(h('div',{class:'card flat',style:'border-color:var(--good)'},'✅ '+T('तुमचा नंबर Verify झाला आहे: ','Your number is verified: ')+u.phone));foot.append(h('button',{class:'btn primary',onclick:closeSheet},T('बंद','Close')));return}
+    body.append(h('ol',{class:'small',style:'padding-left:18px;margin:0'},h('li',null,T('"कोड मिळवा" दाबा.','Press "Get code".')),h('li',null,T('"WhatsApp वर पाठवा" दाबा. WhatsApp उघडेल, मेसेज तयार असेल. Send दाबा.','Press "Send on WhatsApp". WhatsApp opens with the message ready. Press Send.')),h('li',null,T('मेसेज ','Send the message from ')+(u.phone||'')+T(' या नंबरच्या WhatsApp वरूनच पाठवा.',' — this number\'s WhatsApp only.')),h('li',null,T('ॲडमिन नंबर तपासून Verify करेल. मग इथे ✅ दिसेल.','The admin checks the number and verifies. Then ✅ shows here.'))));
+    if(st.code){const msg='SM Foods Verify\n'+T('नाव: ','Name: ')+(u.name||'')+'\n'+T('नंबर: ','Number: ')+st.phone+'\n'+T('कोड: ','Code: ')+st.code;
+      body.append(h('div',{class:'card flat',id:'ver_code'},h('div',{class:'small muted'},T('तुमचा कोड (24 तास चालतो)','Your code (valid 24 hours)')),h('div',{style:'font:800 30px monospace;letter-spacing:4px'},st.code)),
+        st.office?h('a',{class:'btn primary',id:'ver_wa',href:'https://wa.me/'+waNum(st.office)+'?text='+encodeURIComponent(msg),target:'_blank',rel:'noopener',style:'text-align:center'},'💬 '+T('WhatsApp वर पाठवा','Send on WhatsApp')):
+          h('div',{class:'small',style:'color:var(--bad)'},T('ॲडमिनने ऑफिसचा WhatsApp नंबर अजून टाकलेला नाही. हा कोड ॲडमिनला फोन करून सांगा.','The admin has not set the office WhatsApp number yet. Call the admin and tell this code.')))}
+    if(st.err)body.append(h('div',{style:'color:var(--bad)'},st.err));
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')),h('button',{class:'btn'+(st.code?'':' primary'),id:'ver_get',disabled:st.busy,onclick:async()=>{st.busy=true;st.err='';draw();
+      try{const r=await window.__api('verify.start',{});st.code=r.code;st.office=r.office;st.phone=r.phone}catch(e){st.err=(e&&e.message)||errMsg(e)}st.busy=false;draw()}},st.code?T('नवीन कोड','New code'):T('कोड मिळवा','Get code')));
+  })}
+function verRow(u,st){
+  let cell;
+  if(isVer(u))cell=h('div',null,h('span',{class:'pill good'},'✅ Verified'),h('div',{class:'small muted'},fmtD(isoOf(new Date(u.phoneVerified.at)))),
+    h('button',{class:'btn ghost sm',id:'vu_'+u.id,onclick:async()=>{try{await window.__api('verify.undo',{uid:u.id});window.__refresh&&window.__refresh();toast(T('Verify काढलं','Verification removed'))}catch(e){toast(e.message,true)}}},T('काढा','Undo')));
+  else if(u.verifyReq)cell=h('div',{class:'row',style:'gap:6px;flex-wrap:nowrap'},
+    h('input',{id:'vc_'+u.id,inputmode:'numeric',placeholder:T('कोड','Code'),style:'width:90px',value:st.codes[u.id]||'',oninput:e=>st.codes[u.id]=e.target.value}),
+    h('button',{class:'btn sm primary',id:'vok_'+u.id,onclick:async function(){this.disabled=true;try{await window.__api('verify.confirm',{uid:u.id,code:st.codes[u.id]||'',byName:ME.name});st.codes[u.id]='';window.__refresh&&window.__refresh();toast('✅ '+u.name+T(' Verified',' verified'))}catch(e){toast(e.message,true)}this.disabled=false}},'✓ Verify'));
+  else cell=h('span',{class:'small muted'},T('अजून कोड मागितला नाही','No code asked yet'));
+  return h('tr',{id:'vr_'+u.id},h('td',null,h('b',null,u.name),h('div',{class:'small muted'},(ROLE[u.role]||'')+' · '+u.phone)),h('td',null,cell))}
+function verCard(){if(!isMain())return null;const c=CFG(),st=V.ver||(V.ver={wa:c.waOffice||'',codes:{}});
+  const us=Object.values(S.users).filter(u=>u.active!==false&&u.phone).sort((a,b)=>(isVer(a)-isVer(b))||((b.verifyReq?1:0)-(a.verifyReq?1:0))||(a.name||'').localeCompare(b.name||''));
+  const nv=us.filter(u=>!isVer(u)).length;
+  return h('div',{class:'card'+(us.some(u=>u.verifyReq&&!isVer(u))?' red':''),id:'set_ver',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'📱 '+T('मोबाइल नंबर Verify','Mobile number verification')+(nv?' ('+nv+T(' बाकी',' left')+')':' ✅')),
+    h('label',{class:'f'},T('ऑफिसचा WhatsApp नंबर (स्टाफ इथे कोड पाठवेल)','Office WhatsApp number (staff send the code here)'),h('div',{class:'row',style:'gap:8px;flex-wrap:nowrap'},h('input',{id:'ver_wa_n',inputmode:'tel',value:st.wa,placeholder:'98XXXXXXXX',oninput:e=>st.wa=e.target.value}),
+      h('button',{class:'btn sm primary',id:'ver_wa_s',onclick:async()=>{const d=String(st.wa).replace(/\D/g,'');if(d.length<10){toast(T('पूर्ण नंबर टाका','Enter the full number'),true);return}if(await setCfg({waOffice:d}))toast(T('सेव्ह झालं ✅','Saved ✅'))}},T('सेव्ह','Save')))),
+    h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'ver_req',checked:!!c.verifyReq,onchange:e=>setCfg({verifyReq:e.target.checked})}),T('Verify होईपर्यंत स्टाफला ॲपमध्ये नोंद करू देऊ नका (फक्त पाहू शकेल)','Until verified, staff cannot save entries (view only)')),
+    h('div',{class:'tblw'},h('table',{id:'ver_tbl'},h('tbody',null,us.map(u=>verRow(u,st))))),
+    h('div',{class:'small muted'},T('WhatsApp मेसेज ज्या नंबरवरून आला तो इथल्या नंबरशी जुळतो का ते पाहा, मगच मेसेजमधला कोड टाकून Verify करा.','Check that the WhatsApp message came from the number shown here, then enter its code and verify.')))}
 
 /* ---------- import ---------- */
 /* ---- Vyapar/Tax-invoice PDF reader: text items [{s,x,y}] per page -> bills ---- */
@@ -1990,6 +2685,29 @@ function openImport(){
       foot.append(h('button',{class:'btn primary',disabled:!fresh.length||st.busy,onclick:async function(){this.disabled=true;toast('जमा करत आहे…');const n=await importBills(fresh);await importCredits(r.creditList||[]);closeSheet();toast(n+' नवीन बिलं जमा झाली');schedule()}},fresh.length+' नवीन बिलं जमा करा'));}
   });
 }
+/* दुकान आपोआप जोडणे: फक्त नाव अगदी जुळलं आणि लिस्टमध्ये त्या नावाचं एकच चालू दुकान असेल तरच.
+   आधीच दुकान जोडलेलं बिल, डिलिव्हर/कॅन्सल/सेटल झालेलं बिल कधीच बदलत नाही. */
+function autoLinkPlan(){
+  const by={};Object.values(S.shops).filter(s=>s.active!==false).forEach(s=>{const k=norm(s.name);if(k)(by[k]=by[k]||[]).push(s)});
+  const link=[],dup=[],none=[];
+  Object.values(S.bills).filter(b=>!b.deleted&&!b.shopId&&!b.outcome&&!b.settled).forEach(b=>{const c=by[norm(b.party)]||[];
+    if(c.length===1)link.push({b,s:c[0]});else if(c.length>1)dup.push({b,n:c.length});else none.push(b)});
+  return{link,dup,none}}
+function autoLinkSheet(){
+  const P=autoLinkPlan();
+  openSheet('🔗 '+T('दुकान आपोआप जोडा','Auto-link shops'),(body,foot)=>{
+    body.append(h('div',{class:'small muted'},T('फक्त ज्या बिलांवर अजून दुकान जोडलेलं नाही आणि जी अजून डिलिव्हर/कॅन्सल झालेली नाहीत, ती तपासली. बिलावरचं नाव लिस्टमधल्या एकाच दुकानाशी अगदी जुळलं तरच जोडलं जाईल. आधी जोडलेलं काहीही बदलणार नाही.','Only bills with no shop linked and not yet delivered/cancelled were checked. A bill is linked only when its name exactly matches one single shop in the list. Nothing already linked is changed.')),
+      h('div',{class:'grid'},kpi(T('जोडली जातील','Will be linked'),P.link.length),kpi(T('एकाच नावाची २+ दुकानं','2+ shops same name'),P.dup.length,T('हाताने निवडा','choose by hand')),kpi(T('नाव जुळलं नाही','No name match'),P.none.length,T('हाताने निवडा','choose by hand'))),
+      P.link.length?h('details',{open:true},h('summary',{class:'small'},T('काय जोडलं जाईल ते बघा','See what will be linked')),h('div',{class:'tblw',style:'max-height:40vh;overflow:auto'},h('table',null,h('thead',null,h('tr',null,h('th',null,T('बिल','Bill')),h('th',null,T('बिलावरचं नाव','Name on bill')),h('th',null,T('लिस्टमधलं दुकान','Shop in list')))),
+        h('tbody',null,P.link.map(x=>h('tr',null,h('td',null,x.b.inv),h('td',null,x.b.party),h('td',null,shopLabel(x.s)))))))):'',
+      P.dup.length||P.none.length?h('details',null,h('summary',{class:'small'},T('जी जोडली जाणार नाहीत','Ones that will not be linked')+' ('+(P.dup.length+P.none.length)+')'),
+        h('div',{class:'small',style:'max-height:30vh;overflow:auto'},P.dup.map(x=>h('div',null,x.b.inv+' · '+x.b.party+' — '+x.n+T(' दुकानं एकाच नावाची',' shops with this name'))),P.none.map(b=>h('div',null,b.inv+' · '+b.party+' — '+T('लिस्टमध्ये नाही','not in list'))))):'');
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'al_go',disabled:!P.link.length,onclick:async function(){this.disabled=true;let n=0;
+      for(const x of P.link){const cur=S.bills[x.b.id];if(!cur||cur.shopId||cur.outcome||cur.settled)continue;
+        if(await wr('bills',x.b.id,{shopId:x.s.id},'दुकान आपोआप जोडले: '+x.s.name))n++}
+      closeSheet();toast(n+T(' बिलं दुकानाशी जोडली ✅',' bills linked ✅'));schedule()}},P.link.length+T(' बिलं जोडा',' link bills')));
+  });
+}
 function manualBillSheet(){
   const st={shop:'',inv:'',date:today(),pay:'Credit',items:[{name:'',qty:'',amount:''}],total:''};
   openSheet('हाताने बिल जोडा',(body,foot,draw)=>{
@@ -2031,7 +2749,7 @@ function manualBillSheet(){
   });
 }
 async function importBills(list){
-  const shopByName={};Object.values(S.shops).forEach(s=>{(shopByName[norm(s.name)]=shopByName[norm(s.name)]||[]).push(s)});
+  const shopByName={};Object.values(S.shops).filter(s=>s.active!==false).forEach(s=>{(shopByName[norm(s.name)]=shopByName[norm(s.name)]||[]).push(s)});
   const skuSet=new Set(Object.values(S.skus).map(s=>norm(s.name)));
   const newShops={};let ok=0;
   for(const b of list){
@@ -2070,14 +2788,15 @@ function todayView(){
   let mine=Object.values(S.bills).filter(b=>mineB(b,ME.id)&&inR(b.deliveryDate,R)).sort((a,b)=>useRoute?(key2(a)-key2(b)||a.party.localeCompare(b.party)):a.party.localeCompare(b.party));
   const all0=mine;
   const cat=V.tcat||'pend',CF={all:()=>true,pend:b=>!b.outcome,done:b=>b.outcome==='delivered',can:b=>b.outcome==='cancelled'};
-  if(V.tq){const q=norm(V.tq);mine=mine.filter(b=>norm(b.party+' '+b.inv).includes(q))}else mine=mine.filter(CF[cat]||CF.pend);
+  if(V.tq){const q=norm(V.tq);mine=mine.filter(b=>norm(b.party+' '+b.inv).includes(q)||(b.items||[]).some(x=>norm(x.name+' '+(x.code||'')).includes(q)))}else mine=mine.filter(CF[cat]||CF.pend);
   const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं'};
   const tile=(l,v,k,cls,sub)=>h('button',{type:'button',class:'kpi '+({all:'kb',done:'kg',can:'kr',pend:'ka'}[k]||'')+' '+(cls||''),id:'kt_'+k,'aria-pressed':String(!V.tq&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!V.tq&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.tq='';V.tcat=k;schedule();setTimeout(()=>{const e=document.getElementById('cat_head');e&&e.scrollIntoView({behavior:'smooth',block:'start'})},60)}},h('div',{class:'l'},l),h('div',{class:'v'},v),sub?h('div',{class:'s'},sub):'');
   const t={n:all0.length,del:all0.filter(b=>b.outcome==='delivered').length,can:all0.filter(b=>b.outcome==='cancelled').length};
   t.pend=t.n-t.del-t.can;
   return h('div',{style:'display:contents'},
     h('h2',null,'आजची बिलं'),hvBanner(),h('div',{class:'card flat'},rangePick('dd',true)),
-    h('input',{id:'tq',placeholder:'🔍 दुकान किंवा बिल नंबर शोधा',value:V.tq||'',oninput:e=>{V.tq=e.target.value;schedule()}}),
+    h('input',{id:'tq',placeholder:T('🔍 दुकान, बिल नंबर किंवा SKU शोधा','🔍 Search shop, bill no. or SKU'),value:V.tq||'',oninput:e=>{V.tq=e.target.value;schedule()}}),
+    all0.length?h('button',{class:'btn',id:'my_pd',onclick:()=>pdSheet({basis:'del',date:R.to,uid:ME.id,ids:R.from===R.to?null:all0.map(b=>b.id)})},'📦 '+T('माझी Pick List / Dispatch List','My Pick List / Dispatch List')):'',
     h('div',{class:'grid cgrid'},tile('एकूण बिलं',t.n,'all'),tile('डिलिव्हर',t.del+' / '+t.n,'done',t.del?'good':''),tile('कॅन्सल',t.can,'can',t.can?'bad':''),tile('बाकी',t.pend,'pend')),
     h('label',{class:'row card flat',style:'gap:10px'},h('input',{type:'checkbox',id:'at_off',checked:!!F.atOffice,onchange:e=>{F.atOffice=e.target.checked;schedule()}}),h('span',null,'🏢 मी ऑफिसमधून नोंद करत आहे (दुकानाची जागा सेव्ह करू नको)')),
     locChipUser(),
@@ -2128,7 +2847,7 @@ function billCard(b,plan){plan=plan||routePlan();const ser=plan.serial[bKey(b)],
   const done=b.outcome==='delivered'||b.outcome==='cancelled';
   return h('div',{class:'card bill'},
     h('div',{class:'row sb'},h('div',{class:'grow'},ser!=null?h('span',{class:'pill',id:'sn_'+b.id,style:'margin-right:6px'},'#'+ser+(kmv!=null?' · '+(Math.round(kmv*10)/10)+' km':'')):'',h('b',null,b.party),shop&&shop.area?h('span',{class:'muted'},' — '+shop.area):'',h('div',{class:'small muted'},'बिल '+b.inv,b.loc?h('a',{href:'https://www.google.com/maps?q='+b.loc.lat+','+b.loc.lng,target:'_blank',rel:'noopener',style:'margin-left:8px'},'📍'):'')),
-      h('div',{style:'text-align:right'},h('div',{class:'num',style:'font-weight:700;font-size:1.2rem'},inr(b.total)),pillOut(b))),
+      h('div',{style:'text-align:right'},h('div',{class:'num',style:'font-weight:700;font-size:1.2rem'},inr(b.total)),pillOut(b),qPend('bills/'+b.id)?h('div',{class:'pill warn',id:'qp_'+b.id,style:'margin-top:4px'},'⏳ '+T('पाठवायचं बाकी','Not sent yet')):'')),
     (()=>{const si=shopInfo(b);return si.landmark||si.photo||si.phone?h('div',{class:'row',style:'gap:8px'},
       si.photo?h('img',{src:window.__blob(si.photo),alt:'',id:'sp_'+b.id,style:'width:52px;height:52px;object-fit:cover;border-radius:8px;cursor:pointer',onclick:()=>photoView(si.photo,b.party)}):'',
       si.landmark?h('div',{class:'small grow'},'📌 '+si.landmark):h('div',{class:'grow'}),
@@ -2141,12 +2860,14 @@ function billCard(b,plan){plan=plan||routePlan();const ser=plan.serial[bKey(b)],
     b.outcome==='delivered'&&b.payMode?h('div',{class:'row',style:'gap:6px'},h('span',{class:'pill'},payLbl(b.payMode)+(b.payDue?' · '+fmtD(b.payDue):'')),b.partial?h('span',{class:'pill warn'},tx('अर्धवट ·')+' '+inr(billAmt(b))):'',b.payNote?h('span',{class:'small muted'},b.payNote):''):'',
     b.partial&&b.returned&&b.returned.length?h('div',{class:'small muted'},tx('न दिलेला माल:')+' '+b.returned.map(x=>x.name+' × '+x.qty).join(', ')):'',
     b.remark?h('div',{class:'pill',style:'align-self:flex-start;white-space:normal;border:1px solid var(--line)'},'📝 '+b.remark):'',
+    shopGapChip(b),
     h('div',{class:'acts'},
       done?chgBtn(b):[
         h('button',{class:'btn good',id:'dv_'+b.id,onclick:()=>deliverSheet(b)},'✓ डिलिव्हर'),
         h('button',{class:'btn bad',onclick:()=>cancelSheet(b)},'✕ कॅन्सल')],
       h('button',{class:'btn'+(b.remark?' primary':''),id:'rm_'+b.id,onclick:()=>remarkSheet(b)},'📝 शेरा'),
       h('button',{class:'btn'+(cl?' primary':''),id:'exb_'+b.id,style:cl?'background:#5b21b6;border-color:#5b21b6;color:#fff':'',onclick:()=>expSheet(b)},cl?'📦 '+tx('एक्सपायरी')+' ✓ '+inr(cl.total):'एक्सपायरी'),
+      h('button',{class:'btn',id:'it_'+b.id,onclick:()=>itemsSheet(b)},'📦 '+T('माल बघा','See items')+((b.items||[]).length?' ('+b.items.length+')':'')),
       h('button',{class:'btn',id:'si_'+b.id,onclick:()=>shopInfoSheet(b)},'🏪 दुकान माहिती'),
       h('button',{class:'btn'+(b.signed?' primary':''),onclick:()=>signSheet(b)},b.signed?'✓ सही बिल':'सही बिल')));
 }
@@ -2154,42 +2875,80 @@ function chgBtn(b){
   if(b.settled)return h('span',{class:'pill good',id:'chg_'+b.id},'✅ '+T('सेटल','Settled'));
   if(isAdm()){return h('button',{class:'btn',onclick:async()=>{await wr('bills',b.id,RESET_OUT,'स्थिती बदलली')}},'बदला')}
   const c=S.chg[b.id];
-  if(c&&c.status==='pending')return h('button',{class:'btn',id:'chg_'+b.id,disabled:true},'⏳ मंजुरीची वाट');
-  if(c&&c.status==='approved')return h('button',{class:'btn good',id:'chg_'+b.id,onclick:async function(){this.disabled=true;if(await wr('bills',b.id,RESET_OUT,'स्थिती बदलली (मंजूर: '+(c.approvedByName||'')+')')){await wr('chg',b.id,{status:'used'});toast('आता पुन्हा डिलिव्हर/कॅन्सल करा')}else this.disabled=false}},'✓ मंजूर: बदला');
-  return h('button',{class:'btn',id:'chg_'+b.id,onclick:()=>chgReqSheet(b)},c&&c.status==='rejected'?'बदला (नाकारलं – पुन्हा विचारा)':'बदला (मंजुरी हवी)');
+  if(c&&c.status==='pending')return [h('button',{class:'btn',id:'chg_'+b.id,disabled:true},'⏳ '+T('मंजुरीची वाट (Approval pending)','Approval pending')),c.to?h('span',{class:'pill warn'},'→ '+chgLbl(c.to.patch)):''];
+  if(c&&c.status==='approved'&&!c.to)return h('button',{class:'btn good',id:'chg_'+b.id,onclick:async function(){this.disabled=true;if(await wr('bills',b.id,RESET_OUT,'स्थिती बदलली (मंजूर: '+(c.approvedByName||'')+')')){await wr('chg',b.id,{status:'used'});toast('आता पुन्हा डिलिव्हर/कॅन्सल करा')}else this.disabled=false}},'✓ मंजूर: बदला');
+  const rj=c&&c.status==='rejected';
+  return [h('button',{class:'btn',id:'chg_'+b.id,onclick:()=>chgReqSheet(b)},rj?'बदला (नाकारलं – पुन्हा विचारा)':'बदला (मंजुरी हवी)'),
+    rj?h('div',{class:'small',id:'chg_rj_'+b.id,style:'color:var(--bad);font-weight:600;flex-basis:100%'},'✕ '+T('नाकारलं','Rejected')+' ('+(c.approvedByName||'')+')'+(c.rejNote?': '+c.rejNote:'')):''];
 }
+/* बदलाची स्थिती लेबल: {outcome,payMode,partial,reason} */
+function chgLbl(o){if(!o||!o.outcome)return T('बाकी','Pending');
+  if(o.outcome==='cancelled')return T('कॅन्सल','Cancelled')+(o.reason?' ('+o.reason+')':'');
+  return (o.partial?T('अर्धवट डिलिव्हर','Partial delivered'):T('डिलिव्हर','Delivered'))+(o.payMode?' · '+pmL(o.payMode):'')}
+function chgSnap(b){return{outcome:b.outcome||null,payMode:b.payMode||null,partial:b.partial||null,reason:b.reason||null,payAmt:b.payAmt==null?null:b.payAmt}}
+function chgBox(c,kv){const p=c.to.patch||{},b=S.bills[c.billId||c.id]||{};
+  const box=(t,v,good)=>h('div',{class:'grow card flat',style:'margin:0;min-width:0'+(good?';border-color:var(--good)':'')},h('div',{class:'small muted'},t),h('b',null,v));
+  return h('div',{class:'card flat',id:'apd_chg'},h('b',null,'🔁 '+T('काय बदलणार','What will change')),
+    h('div',{class:'row',style:'gap:8px;align-items:stretch;margin:6px 0;flex-wrap:nowrap'},box(T('आधीची स्थिती','Old status'),chgLbl(c.from)),h('div',{style:'align-self:center;font-size:1.3rem'},'→'),box(T('नवी स्थिती','New status'),chgLbl(p),true)),
+    kv(T('बदलाचं कारण','Reason for change'),c.reason||''),
+    kv(T('कोणी मागितलं','Requested by'),(c.byName||'')+' · '+fmtDT(c.at)),
+    p.outcome==='delivered'?[kv(T('पेमेंट मोड','Payment mode'),pmL(p.payMode)),kv(T('वसूल करायचे','To collect'),inr(p.payAmt!=null?num(p.payAmt):num(b.total))),
+      kv(T('पेमेंट तारीख','Payment date'),p.payDue?fmtD(p.payDue):''),kv(T('शेरा','Note'),p.payNote||''),
+      p.returned&&p.returned.length?kv(T('न दिलेला माल','Goods not given'),p.returned.map(x=>x.name+' × '+x.qty).join(', ')):'',
+      c.to.ex?kv(T('एक्सपायरी','Expiry'),inr(num(c.to.ex.doc&&c.to.ex.doc.total))):'']:'',
+    p.outcome==='cancelled'?[kv(T('कॅन्सलचं कारण','Cancel reason'),p.reason||''),p.returned&&p.returned.length?kv(T('परत आलेला माल','Goods returned'),p.returned.map(x=>x.name+' × '+x.qty).join(', ')):'']:'')}
+async function approveChg(c){const bid=c.billId||c.id,b=S.bills[bid];
+  if(!c.to)return wr('chg',bid,{status:'approved',approvedByName:ME.name,approvedAt:Date.now(),approverRole:ME.role},'मंजूर: '+c.party);
+  if(!b){toast(T('बिल सापडलं नाही','Bill not found'),true);return false}
+  if(b.settled){toast(T('बिल सेटल झालं आहे, बदलता येणार नाही','Bill is settled, cannot be changed'),true);return false}
+  const what='बदल मंजूर: '+chgLbl(c.from)+' → '+chgLbl(c.to.patch)+' · '+(c.byName||'')+' · '+(c.reason||'');
+  if(!(await wr('bills',bid,{...RESET_OUT,signed:false,...c.to.patch},what)))return false;
+  if(c.to.ex&&c.to.ex.id){await wr('exp',c.to.ex.id,c.to.ex.doc,'एक्सपायरी नोंद (बदल मंजूर)');for(const eid of c.to.ex.booked||[])await wr('exp',eid,{status:'collected'},'डिलिव्हरीवाल्याने घेतली')}
+  await wr('chg',bid,{status:'used',approvedByName:ME.name,approvedAt:Date.now(),approverRole:ME.role},'मंजूर व लागू: '+c.party);
+  toast(T('मंजूर केलं, बिल आपोआप बदललं ✅','Approved, bill updated automatically ✅'));schedule();return true}
+function rejectChg(c){const bid=c.billId||c.id;
+  noteSheet(T('नाकारा: ','Reject: ')+c.party,T('नाकारण्याचं कारण','Reason for rejecting'),true,async r=>{
+    const ok=await wr('chg',bid,{status:'rejected',approvedByName:ME.name,approvedAt:Date.now(),approverRole:ME.role,rejNote:r},'नाकारलं: '+c.party+' · '+r);
+    if(ok&&S.bills[bid])await wr('bills',bid,{},'बदल नाकारला: '+chgLbl(c.from)+(c.to?' → '+chgLbl(c.to.patch):'')+' · '+r+' ('+ME.name+')');
+    schedule();return ok},T('✕ नाकारा','✕ Reject'))}
 function chgReqSheet(b){
-  const st={r:''};
-  openSheet('बदलासाठी मंजुरी: '+b.party,(body,foot)=>{
+  const submit=async p=>{
+    const from=chgSnap(b);
+    const ok=await wr('chg',b.id,{billId:b.id,inv:b.inv,party:b.party,uid:ME.id,byName:ME.name,reason:p.reason,status:'pending',at:Date.now(),from,to:{outcome:p.outcome,patch:p.patch,what:p.what,ex:p.ex||null},rejNote:null,approvedByName:null,approvedAt:null,approverRole:null,adminSeen:false},'बदल रिक्वेस्ट: '+b.party);
+    if(ok){await wr('bills',b.id,{},'बदल रिक्वेस्ट: '+chgLbl(from)+' → '+chgLbl(p.patch)+' · '+p.reason);toast(T('मंजुरीसाठी पाठवलं','Sent for approval'))}
+    return ok};
+  openSheet(T('बदल: ','Change: ')+b.party,(body,foot)=>{
     body.append(h('div',{class:'small muted'},tx('बिल डिलिव्हर झालं आहे. बदलायला ॲडमिन किंवा सब ॲडमिनची मंजुरी लागते. कारण लिहा.')),
-      h('label',{class:'f'},'बदल का हवा?',h('input',{id:'cq_r',placeholder:'उदा. पेमेंट मोड चुकला',oninput:e=>st.r=e.target.value})));
-    foot.append(h('button',{class:'btn primary',id:'cq_go',onclick:async function(){if(!st.r.trim()){toast('कारण लिहा',true);return}this.disabled=true;
-      const ok=await wr('chg',b.id,{billId:b.id,inv:b.inv,party:b.party,uid:ME.id,byName:ME.name,reason:st.r.trim(),status:'pending',at:Date.now()});
-      if(ok){closeSheet();toast('मंजुरीसाठी पाठवलं')}else this.disabled=false}},'मंजुरीसाठी पाठवा'));
+      h('div',{class:'card flat'},h('span',{class:'small muted'},T('सध्याची स्थिती: ','Current status: ')),h('b',null,chgLbl(chgSnap(b)))),
+      h('h3',null,T('आता काय करायचं आहे?','What should it be now?')),
+      h('div',{class:'col',style:'display:flex;flex-direction:column;gap:10px'},
+        h('button',{class:'btn good',id:'cq_dv',style:'padding:14px',onclick:()=>{closeSheet();deliverSheet(b,submit)}},'✓ '+T('डिलिव्हर करायचं आहे','Want to deliver')),
+        h('button',{class:'btn bad',id:'cq_cn',style:'padding:14px',onclick:()=>{closeSheet();cancelSheet(b,submit)}},'✕ '+T('ऑर्डर कॅन्सल आहे','Order is cancelled'))));
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')));
   });
 }
 function chgCard(){
   const all=Object.values(S.chg).sort((a,b)=>(b.at||0)-(a.at||0));
   const pend=all.filter(c=>c.status==='pending'),sub=all.filter(c=>c.status==='approved'&&c.approverRole==='sub'&&!c.adminSeen||c.status==='used'&&c.approverRole==='sub'&&!c.adminSeen),rec=all.filter(c=>c.status!=='pending').slice(0,6);
   if(!all.length)return null;
-  const act=async(c,st)=>{await wr('chg',c.billId||c.id,{status:st,approvedByName:ME.name},(st==='approved'?'मंजूर: ':'नाकारलं: ')+c.party)};
+  const act=async(c,st)=>{if(st==='approved')await approveChg(c);else rejectChg(c)};
   const lbl={approved:'मंजूर',used:'वापरलं',rejected:'नाकारलं'};
   return h('div',{class:'card',id:'chg_card'},h('h3',null,'✋ बदलाच्या मंजुऱ्या'+(pend.length?' ('+pend.length+')':'')),
     pend.length?pend.map(c=>h('div',{class:'row sb',style:'border-top:1px solid var(--line);padding:6px 0;gap:8px;flex-wrap:wrap'},
-      h('div',{class:'grow'},h('b',null,c.party),h('div',{class:'small muted'},'बिल '+c.inv+' · '+c.byName+' · '+c.reason)),
+      h('div',{class:'grow'},h('b',null,c.party),h('div',{class:'small muted'},'बिल '+c.inv+' · '+c.byName+' · '+c.reason),c.to?h('div',{class:'small',style:'font-weight:600'},chgLbl(c.from)+' → '+chgLbl(c.to.patch)):''),
       h('button',{class:'btn good sm',id:'ap_'+c.id,onclick:()=>act(c,'approved')},'✓ मंजूर'),h('button',{class:'btn bad sm',id:'rj_'+c.id,onclick:()=>act(c,'rejected')},'✕ नाकारा'))):h('div',{class:'small muted'},'मंजुरीसाठी काही बाकी नाही'),
     isAdm()&&ME.role==='main'&&sub.length?h('div',{id:'chg_sub'},h('h3',null,'सब ॲडमिनने दिलेल्या मंजुऱ्या'),sub.map(c=>h('div',{class:'row sb',style:'padding:4px 0;gap:8px'},h('div',{class:'small grow'},(c.approvedByName||'सब ॲडमिन')+' → '+c.party+' ('+c.inv+') · '+c.byName),h('button',{class:'btn sm',id:'sw_'+c.id,onclick:()=>wr('chg',c.billId||c.id,{adminSeen:true})},'बघितलं')))):'',
     rec.length?h('div',{class:'small muted',style:'margin-top:6px'},rec.map(c=>(lbl[c.status]||c.status)+': '+c.party+' ('+(c.approvedByName||'')+(c.approverRole==='sub'?' · सब ॲडमिन':'')+')').join(' | ')):'');
 }
-function deliverSheet(b){
+function deliverSheet(b,prop){
   const items=b.items||[];
-  const st={q:items.map(x=>x.qty),mode:'',due:'',note:'',expAns:showExpOn()&&expForBill(b)?'yes':'',ex:expState(b)};
+  const st={r:'',q:items.map(x=>x.qty),mode:'',due:'',note:'',expAns:showExpOn()&&expForBill(b)?'yes':'',ex:expState(b)};
   const expAmt=()=>st.expAns==='yes'?expTotal(st.ex):0;
   const sumAmt=items.reduce((a,x)=>a+num(x.amount),0);
   const calc=()=>{if(!items.length||!sumAmt)return{amt:num(b.total),partial:false};
     const da=items.reduce((a,x,i)=>a+(num(x.qty)?num(x.amount)*Math.min(num(st.q[i]),num(x.qty))/num(x.qty):0),0);
     const part=items.some((x,i)=>num(st.q[i])<num(x.qty));return{amt:part?r2(num(b.total)*da/sumAmt):num(b.total),partial:part}};
-  openSheet('डिलिव्हरी: '+b.party,(body,foot,draw)=>{
+  openSheet((prop?T('बदल → डिलिव्हर: ','Change → Deliver: '):'डिलिव्हरी: ')+b.party,(body,foot,draw)=>{
     const c=calc();
     if(items.length)body.append(h('h3',null,'किती माल दिला? (नग)'),
       h('div',{class:'tblw'},h('table',null,h('thead',null,h('tr',null,['प्रोडक्ट','बिलात','दिला'].map((x,i)=>h('th',{class:i?'r':''},x)))),h('tbody',null,items.map((x,i)=>h('tr',null,h('td',null,x.name),h('td',{class:'r'},fmtQ(x.qty)),h('td',{class:'r'},h('input',{id:'dq_'+i,type:'number',inputmode:'decimal',min:0,max:x.qty,value:st.q[i],style:'width:80px',oninput:e=>{st.q[i]=e.target.value===''?'':num(e.target.value);upd()}}))))))),
@@ -2199,24 +2958,37 @@ function deliverSheet(b){
       h('h3',null,'पेमेंट कसं मिळालं?'),
       h('div',{class:'chips'},PAYM.map(m=>h('button',{class:'chip',id:'pm_'+m[0],'aria-pressed':String(st.mode===m[0]),onclick:()=>{st.mode=m[0];if(m[0]==='next'&&!st.due)st.due=addDays(today(),1);if(m[0]==='eve'&&!st.due)st.due=today();draw()}},pmL(m[0])))),
       st.mode==='next'||st.mode==='eve'?h('label',{class:'f'},'पेमेंट कधी?',h('input',{id:'pm_due',type:'date',value:st.due,oninput:e=>st.due=e.target.value})):'',
+      st.mode==='cheque'?h('div',{class:'card flat',id:'chq_box'},h('div',{class:'fields'},
+        h('label',{class:'f'},T('चेक नंबर','Cheque no.'),h('input',{id:'chq_no',inputmode:'numeric',maxlength:12,value:st.chqNo||'',oninput:e=>st.chqNo=e.target.value})),
+        h('label',{class:'f'},T('बँक','Bank'),h('input',{id:'chq_bank',maxlength:60,value:st.chqBank||'',oninput:e=>st.chqBank=e.target.value})),
+        h('label',{class:'f'},T('चेकची तारीख','Cheque date'),h('input',{id:'chq_dt',type:'date',value:st.chqDate||today(),onchange:e=>st.chqDate=e.target.value}))),
+        chqPhotoMode()!=='off'&&assetsApi?h('label',{class:'f'},'📷 '+T('चेकचा फोटो','Cheque photo')+(chqPhotoMode()==='req'?' *':T(' (ऐच्छिक)',' (optional)')),h('input',{type:'file',id:'chq_f',accept:'image/*',capture:'environment',onchange:async e=>{const f=e.target.files[0];if(!f)return;st.chqBusy=true;draw();
+          try{const blob=await shrink(f);const r=await assetsApi.upload(blob,{type:'image/jpeg'});st.chqImg=r.id;toast(T('फोटो जोडला','Photo added'))}catch(err){toast(T('फोटो जोडता आला नाही','Could not add photo'),true)}st.chqBusy=false;draw()}})):'',
+        st.chqBusy?h('div',{class:'small muted'},T('फोटो जोडत आहे…','Adding photo…')):'',st.chqImg?h('img',{src:window.__blob(st.chqImg),alt:'cheque',style:'max-width:100%;max-height:160px;border-radius:8px'}):''):'',
       st.mode==='sign'?h('div',{class:'small muted'},'सही केलेलं बिल घेतलं. पेमेंट नंतर मिळेल (बाकी म्हणून धरलं जाईल).'):'',
       h('label',{class:'f'},'शेरा (ऐच्छिक)',h('input',{id:'pm_note',value:st.note,oninput:e=>st.note=e.target.value})));
     function upd(){const c2=calc();const el=document.getElementById('dv_amt');if(el)el.textContent=inr(r2(c2.amt-expAmt()));const x=document.getElementById('dv_exl');if(x)x.textContent=expAmt()>0?tx('बिल')+' '+inr(c2.amt)+' − '+tx('एक्सपायरी')+' '+inr(expAmt()):''}
     if(showExpOn())body.append(h('h3',{style:'margin-top:10px'},'📦 एक्सपायरी आहे का?'),h('div',{class:'chips'},[['yes','✓ हो, आहे'],['no','✕ नाही']].map(([k,l])=>h('button',{class:'chip',id:'ex_'+k,'aria-pressed':String(st.expAns===k),onclick:()=>{st.expAns=k;draw()}},l))));
     if(!showExpOn()){}else if(st.expAns==='yes')expEditor(st.ex,body,draw,()=>upd());
     else if(st.expAns==='no')body.append(h('div',{class:'small muted'},'एक्सपायरी नाही: बिल पुढे जाईल.'));
+    if(prop)body.append(h('label',{class:'f',style:'margin-top:10px'},h('b',null,T('बदल का हवा? (पूर्ण कारण) *','Why is the change needed? (full reason) *')),h('textarea',{id:'cq_r',rows:2,maxlength:300,oninput:e=>st.r=e.target.value},st.r||'')));
     foot.append(h('button',{class:'btn',onclick:closeSheet},'रद्द'),h('button',{class:'btn good',id:'dv_save',onclick:async function(){
       if(!st.mode){toast('पेमेंट कसं मिळालं ते निवडा',true);return}
+      if(prop&&!(st.r||'').trim()){toast(T('बदलाचं कारण लिहा','Write the reason for the change'),true);return}
       if(showExpOn()&&!st.expAns){toast('एक्सपायरी आहे का? हो किंवा नाही निवडा',true);return}
       if(items.some((x,i)=>st.q[i]===''||num(st.q[i])<0||num(st.q[i])>num(x.qty))){toast('नग तपासा (० ते बिलातले नग)',true);return}
       if(items.length&&items.every((x,i)=>!num(st.q[i]))){toast('काहीच माल दिला नाही? मग "कॅन्सल" वापरा',true);return}
       if((st.mode==='next'||st.mode==='eve')&&!st.due){toast('पेमेंटची तारीख निवडा',true);return}
+      if(st.mode==='cheque'){if(!str(st.chqNo)){toast(T('चेक नंबर लिहा','Write the cheque number'),true);return}if(st.chqBusy){toast(T('फोटो जोडला जातोय, थांबा','Photo is being added, wait'),true);return}if(chqPhotoMode()==='req'&&assetsApi&&!st.chqImg){toast(T('चेकचा फोटो जोडा','Add the cheque photo'),true);return}}
       if(st.expAns==='yes'){const er=expBuild(b,st.ex);if(er.err){if(er.mode)st.ex.mode=er.mode;draw();toast(er.err,true);return}}
       this.disabled=true;const cc=calc();
       const ret=cc.partial?items.map((x,i)=>({name:x.name,qty:r2(num(x.qty)-num(st.q[i]))})).filter(x=>x.qty>0):null;
       const di=cc.partial?items.map((x,i)=>({name:x.name,qty:num(st.q[i])})):null;
-      const doc={outcome:'delivered',doneAt:Date.now(),loc:await locSmart(),payMode:st.mode,payDue:(st.mode==='next'||st.mode==='eve')?st.due:null,payNote:st.note.trim()||null,payAmt:cc.partial?cc.amt:null,partial:cc.partial||null,returned:ret,deliveredItems:di,doneBy:ME.id};
+      const doc={...(st.mode==='cheque'?{chq:{no:str(st.chqNo),bank:str(st.chqBank),date:st.chqDate||today(),img:st.chqImg||null}}:{chq:null}),outcome:'delivered',doneAt:Date.now(),loc:await locSmart(),payMode:st.mode,payDue:(st.mode==='next'||st.mode==='eve')?st.due:null,payNote:st.note.trim()||null,payAmt:cc.partial?cc.amt:null,partial:cc.partial||null,returned:ret,deliveredItems:di,doneBy:ME.id};
       if(st.mode==='sign')doc.signed=true;
+      if(prop){let ex=null;if(st.expAns==='yes'){const r=expBuild(b,st.ex);ex={id:r.id,doc:r.doc,booked:(st.ex.booked||[]).map(e=>e.id)}}
+        const pk=await prop({outcome:'delivered',patch:doc,what:cc.partial?'अर्धवट डिलिव्हर':'डिलिव्हर',ex,reason:st.r.trim()});
+        if(pk){closeSheet();schedule()}else this.disabled=false;return}
       const ok=await wr('bills',b.id,doc,cc.partial?'अर्धवट डिलिव्हर':'डिलिव्हर');
       if(ok!==false){if(st.expAns==='yes'){const r=await expSave(b,st.ex);if(!r.ok)toast('बिल नोंदलं पण एक्सपायरी सेव्ह झाली नाही. बाहेरच्या "एक्सपायरी" बटणाने पुन्हा भरा.',true)}closeSheet();schedule()}else this.disabled=false}},'✓ डिलिव्हर नोंदवा'));
   });
@@ -2243,13 +3015,19 @@ function remarkSheet(b){
   });
 }
 const REASONS=['दुकान बंद','दुकानदाराला माल नको','ऑर्डर कॅन्सल','पैसे नाहीत','इतर'];
-function cancelSheet(b){
-  const st={reason:'',ret:b.items.map(x=>({name:x.name,qty:x.qty,max:x.qty}))};
-  openSheet('बिल कॅन्सल: '+b.party,(body,foot,draw)=>{
-    body.append(h('div',{class:'chips'},REASONS.map(r=>h('button',{class:'chip','aria-pressed':String(st.reason===r),onclick:()=>{st.reason=r;draw()}},r))),
+function cancelSheet(b,prop){
+  const st={reason:'',note:'',ret:b.items.map(x=>({name:x.name,qty:x.qty,max:x.qty}))};
+  const RS=prop?['दुकान बंद','दुकानदाराने नकार दिला','चुकीचं बिल','पैसे नाहीत','ऑर्डर कॅन्सल','इतर']:REASONS;
+  openSheet((prop?T('बदल → कॅन्सल: ','Change → Cancel: '):'बिल कॅन्सल: ')+b.party,(body,foot,draw)=>{
+    body.append(h('div',{class:'chips'},RS.map(r=>h('button',{class:'chip','aria-pressed':String(st.reason===r),onclick:()=>{st.reason=r;draw()}},r))),
       h('h3',null,'परत आलेला फ्रेश माल (मोजून नोंदवा)'),
-      st.ret.map((x,i)=>h('div',{class:'row'},h('div',{class:'grow small'},x.name),h('input',{id:'rq_'+i,type:'number',inputmode:'numeric',min:0,value:x.qty,style:'width:90px',oninput:e=>x.qty=num(e.target.value)}))));
-    foot.append(h('button',{class:'btn bad',onclick:async function(){if(!st.reason){toast('कारण निवडा',true);return}this.disabled=true;
+      st.ret.map((x,i)=>h('div',{class:'row'},h('div',{class:'grow small'},x.name),h('input',{id:'rq_'+i,type:'number',inputmode:'numeric',min:0,value:x.qty,style:'width:90px',oninput:e=>x.qty=num(e.target.value)}))),
+      prop?h('label',{class:'f',style:'margin-top:10px'},h('b',null,T('शेरा: का कॅन्सल होतंय? (पूर्ण कारण) *','Remark: why is it being cancelled? (full reason) *')),h('textarea',{id:'cn_r',rows:2,maxlength:300,oninput:e=>st.note=e.target.value},st.note)):'');
+    foot.append(h('button',{class:'btn bad',onclick:async function(){if(!st.reason){toast('कारण निवडा',true);return}
+      if(prop){if(!st.note.trim()){toast(T('शेरा लिहा','Write the remark'),true);return}this.disabled=true;
+        const doc={outcome:'cancelled',loc:await locSmart(),reason:st.reason,returned:st.ret.filter(x=>x.qty>0).map(x=>({name:x.name,qty:x.qty})),doneAt:Date.now(),doneBy:ME.id,remark:st.note.trim(),remarkAt:Date.now()};
+        const pk=await prop({outcome:'cancelled',patch:doc,what:'कॅन्सल: '+st.reason,reason:st.note.trim()});if(pk){closeSheet();schedule()}else this.disabled=false;return}
+      this.disabled=true;
       await wr('bills',b.id,{outcome:'cancelled',loc:await locSmart(),reason:st.reason,returned:st.ret.filter(x=>x.qty>0).map(x=>({name:x.name,qty:x.qty})),doneAt:Date.now(),doneBy:ME.id},'कॅन्सल: '+st.reason);closeSheet();schedule()}},'कॅन्सल करा'));
   });
 }
@@ -2578,7 +3356,7 @@ function exportFull(from,to,basis){basis=Array.isArray(basis)?basis:[basis||'del
   const DBL=[['Delivery Boy','Delivery Boy ID','Date','Bill No','Shop','Status','Amount','Payment Mode','Assigned To (all)']];
   bills.filter(b=>(b.outcome==='delivered'||b.outcome==='cancelled')&&owner(b)).sort((a,b)=>(uName(owner(a))+a.deliveryDate+a.inv).localeCompare(uName(owner(b))+b.deliveryDate+b.inv)).forEach(b=>DBL.push([uName(owner(b)),uPhone(owner(b)),fmtD(b.deliveryDate),b.inv,b.party,b.outcome==='delivered'?(b.partial?'Partial Delivered':'Delivered'):'Cancelled',b.outcome==='delivered'?r2(billAmt(b)):num(b.total),b.outcome==='delivered'?(EN[b.payMode]||'—'):'',allAsg(b).map(uTag).join(' + ')]));
   const M1=['sr','billdate','uploaddate','inv','party','qty','amount','status','paymode','bts','bts','expiry','net','remark','person','id','assigned'].map(k=>k==='sr'?null:k),M2=['deldate','billdate','uploaddate','person','inv','party','amount','status','cancel','notdel','expiry','net','paymode','paydate','remark','returned','id','assigned'];
-  dlXlsx('पूर्ण डिलिव्हरी रिपोर्ट '+fmtD(from).replace(/\//g,'-')+(to!==from?' ते '+fmtD(to).replace(/\//g,'-'):'')+(onlyDel?'':' ('+basis.map(k=>DTL()[k]).join('+')+')')+'.xlsx',[['Main Summry',xApply(A1,M1)],['Delivery Boy Summary',DBS],['Delivered Bills By Person',DBL],['Shop Route Location',routeRows(bills)],['All Comon Summury',A2],['Total Day Freshgood Return SKU',A3],['Total Day Expiry Return SKU',A4],['सारांश',R0],['बिलनिहाय',xApply(R1,M2)],['डिलिव्हरीवाला हिशोब',R2],['माल परत (प्रोडक्टनुसार)',R3],['माल परत (तपशील)',R4],['दिलेला माल',R5]]);
+  dlXlsx('पूर्ण डिलिव्हरी रिपोर्ट '+fmtD(from).replace(/\//g,'-')+(to!==from?' ते '+fmtD(to).replace(/\//g,'-'):'')+(onlyDel?'':' ('+basis.map(k=>DTL()[k]).join('+')+')')+'.xlsx',[['Main Summry',xApply(A1,M1)],['Delivery Boy Summary',DBS],['Delivered Bills By Person',DBL],['Shop Route Location',routeRows(bills)],['All Comon Summury',A2],['Total Day Freshgood Return SKU',A3],['Total Day Expiry Return SKU',A4],['सारांश',R0],['बिलनिहाय',xApply(R1,M2)],['डिलिव्हरीवाला हिशोब',R2],['माल परत (प्रोडक्टनुसार)',R3],['माल परत (तपशील)',R4],['दिलेला माल',R5],['Bill Change History',chgHistRows(bills)]]);
 }
 function exportSettle(R){
   const per=dayAgg(R.from,R.to);
@@ -2672,9 +3450,38 @@ function locChipUser(){if(!showLocOn())return '';const L=locStats();
   return h('div',{id:'loc_usr',class:'lchip',style:'align-self:flex-start'},'📍 '+tx('लोकेशन नोंद')+' '+L.got+' / '+L.total+' '+tx('दुकानं'))}
 const showExpOn=()=>locCfg().showExp===true;
 async function setCfg(patch){const base={name:'cfg',area:'',phone:'',active:false,office:true,showExp:showExpOn()};if(isMain())base.showLoc=showLocOn();return wr('shops','_cfg',{...base,...patch},'सेटिंग')}
+/* ---- लॉगआउट वेळ (ॲडमिन ठरवतो) ---- */
+const IDLE_DEF={main:30,sub:60,delivery:240,sales:240,viewer:240};
+const idleOf=r=>{const v=num((CFG().idle||{})[r]);return v>0?v:IDLE_DEF[r]||240};
+function sessGuard(){if(!ME)return false;window.__idleMin=idleOf(ME.role);
+  const la=window.__loginAt?window.__loginAt():0,c=CFG();if(isMain()||!la)return false;
+  if(c.logoutAllAt&&c.logoutAllAt>la){logout(true);return true}
+  if(c.dayEnd&&/^\d\d:\d\d$/.test(c.dayEnd)){const cut=Date.parse(today()+'T'+c.dayEnd+':00');if(Date.now()>=cut&&la<cut){logout(true);return true}}
+  return false}
+setInterval(()=>{if(ME&&!isMain())schedule()},60000);
+function idleCard(){if(!isMain())return null;const c=CFG(),st=V.idl||(V.idl={});
+  const roles=[['delivery',ROLE.delivery],['sales',ROLE.sales],['sub',ROLE.sub],['viewer',ROLE.viewer],['main',ROLE.main]];
+  roles.forEach(([r])=>{if(!st[r]){const m=idleOf(r);st[r]=m%60===0&&m>=60?{v:m/60,u:'h'}:{v:m,u:'m'}}});
+  return h('div',{class:'card',id:'set_idle',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'🔒 '+T('लॉगआउट वेळ','Logout time')),
+    h('div',{class:'small muted'},T('फोन इतका वेळ वापरला नाही तर ॲप आपोआप बाहेर पडेल. प्रत्येक भूमिकेसाठी मिनिटं किंवा तास टाका.','If the phone is not used for this long, the app logs out. Set minutes or hours per role.')),
+    ...roles.map(([r,l])=>h('div',{class:'row',style:'gap:8px;flex-wrap:nowrap;align-items:center'},h('span',{class:'grow'},l),
+      h('input',{id:'idl_'+r,type:'number',inputmode:'numeric',min:1,value:st[r].v,style:'width:80px',oninput:e=>st[r].v=e.target.value}),
+      h('select',{id:'idlu_'+r,onchange:e=>st[r].u=e.target.value},h('option',{value:'m',selected:st[r].u==='m'},T('मिनिटं','minutes')),h('option',{value:'h',selected:st[r].u==='h'},T('तास','hours'))))),
+    h('label',{class:'f'},T('दिवस संपल्यावर सगळ्यांना बाहेर काढा (वेळ, ऐच्छिक)','Log everyone out at day end (time, optional)'),h('input',{id:'idl_end',type:'time',value:st.end!=null?st.end:(c.dayEnd||''),onchange:e=>st.end=e.target.value})),
+    h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},
+      h('button',{class:'btn primary',id:'idl_save',onclick:async()=>{const o={};for(const [r] of roles){const v=num(st[r].v);if(!(v>0)){toast(T('वेळ तपासा','Check the time'),true);return}o[r]=Math.round(st[r].u==='h'?v*60:v)}
+        if(await setCfg({idle:o,dayEnd:st.end!=null?st.end:(c.dayEnd||'')}))toast(T('सेव्ह झालं ✅','Saved ✅'))}},'✓ '+T('सेव्ह करा','Save')),
+      h('button',{class:'btn bad',id:'idl_all',onclick:()=>noteSheet(T('सगळ्यांना आत्ता बाहेर काढा','Log everyone out now'),T('कारण','Reason'),false,async r=>{const ok=await setCfg({logoutAllAt:Date.now(),logoutAllBy:ME.name,logoutAllNote:r||''});if(ok)toast(T('सगळे बाहेर पडतील (मुख्य ॲडमिन सोडून)','Everyone will be logged out (except main admin)'));return ok},T('⎋ सगळ्यांना बाहेर काढा','⎋ Log everyone out'))},'⎋ '+T('सगळ्यांना आत्ता बाहेर काढा','Log everyone out now'))),
+    c.logoutAllAt?h('div',{class:'small muted'},T('शेवटचं "सगळ्यांना बाहेर": ','Last "log everyone out": ')+fmtDT(c.logoutAllAt)+' · '+(c.logoutAllBy||'')):'')}
+/* ---- चेक पेमेंट सेटिंग ---- */
+const chqPhotoMode=()=>CFG().chqPhoto||'opt';
+function chqCard(){if(!isMain())return null;const m=chqPhotoMode();
+  return h('div',{class:'card',id:'set_chq',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'🧾 '+T('चेक पेमेंटचा फोटो','Cheque photo')),
+    h('div',{class:'small muted'},T('चेक पेमेंट नोंदवताना चेक नंबर आणि बँक लिहायची जागा नेहमी असते. फोटो किती गरजेचा ते इथे ठरवा.','Cheque number and bank are always asked. Choose how needed the photo is.')),
+    h('div',{class:'chips'},[['off',T('फोटो नको','No photo')],['opt',T('ऐच्छिक','Optional')],['req',T('compulsory','Required')]].map(([k,l])=>h('button',{class:'chip',id:'chq_'+k,'aria-pressed':String(m===k),onclick:()=>setCfg({chqPhoto:k})},l))))}
 function settingsView(){
   const off=officeOf();
-  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),
+  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),pinCard(),verCard(),idleCard(),chqCard(),backupCard(),
     h('div',{class:'card',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'ऑफिस आणि मार्ग'),
       h('div',{class:'small muted'},'ऑफिसची जागा ठरवली की डिलिव्हरीवाल्यांच्या स्क्रीनवर दुकानं ऑफिसपासून जवळच्या क्रमाने लागतात आणि दुकानांना क्रमांक मिळतात.'),
       officeCardView(),
@@ -2748,6 +3555,9 @@ function importList(kind){
         for(const r of fresh){if(await wr(coll,newId(coll),{...r,active:true},'यादीतून जोडले'))n++}closeSheet();toast(n+' जोडली')}},fresh.length+' जोडा'));}
   });
 }
+function chgHistRows(bills){const rows=[['Date / Time','Bill No','Shop','Change','By']];
+  bills.forEach(b=>(b.hist||[]).forEach(x=>rows.push([fmtDT(x.at),b.inv,b.party,x.w,x.by||''])));
+  const h0=rows.shift();rows.sort((a,c)=>String(a[1]).localeCompare(String(c[1])));rows.unshift(h0);return rows}
 function logList(){
   const ev=[];
   Object.values(S.bills).forEach(b=>(b.hist||[]).forEach(x=>ev.push({...x,what:'बिल '+b.inv+' ('+b.party+')'})));
@@ -2767,7 +3577,7 @@ function logList(){
     db=d;dlApi=dl;assetsApi=as;booted=true;
     if(u){try{S.ownerFlag=await u.isOwner()}catch(_){}try{S.canWrite=await u.can('data.write')}catch(_){}}
     if(!db){render();return}
-    ['users','shops','skus','chg'].forEach(c=>subscribe(c,false));['bills','exp','settle','cn'].forEach(c=>subscribe(c,true));
+    ['users','shops','skus','chg','taskr'].forEach(c=>subscribe(c,false));['bills','exp','settle','cn','task'].forEach(c=>subscribe(c,true));
     try{const id=localStorage.getItem('hs_me');if(id)F.restore=id}catch(_){}
     setTimeout(()=>{if(!S.ready.users){S.err=S.err||{};schedule()}},10000);
   }catch(e){db=null;booted=true;render()}
