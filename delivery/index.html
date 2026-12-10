@@ -1404,12 +1404,12 @@ async function recPayX(b,o){const amt=r2(num(o.amt));const d=dueOf(b);
 /* ---- सेटलसाठी तयार असेल तर (फक्त मुख्य ॲडमिन आणि सेटिंग चालू) ---- */
 async function hvAutoSet(b){if(!(isMain()&&hvOn('autoSet')))return;const nb=S.bills[b.id]||b;if(nb.settled||dueOf(nb)>0)return;if(settleCheck(nb).ok)await doSettle(nb,T('आपोआप सेटल (पूर्ण वसुली)','Auto-settled (fully collected)'))}
 /* ---- लाइव कॅमेरा (गॅलरी नाही) ---- */
-function capturePhoto(lines){return new Promise((res,rej)=>{
+function capturePhoto(lines,title){return new Promise((res,rej)=>{
   if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){rej(new Error(T('या फोनवर कॅमेरा चालू होत नाही','Camera is not available on this device')));return}
   const v=h('video',{autoplay:'',playsinline:'',muted:'',id:'cam_v',style:'width:100%;max-height:70vh;background:#000;border-radius:12px'});v.muted=true;
   let stream=null;const done=(f,x)=>{try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(_){}ov.remove();f(x)};
   const ov=h('div',{id:'cam_ov',style:'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;gap:10px;padding:12px;justify-content:center'},
-    h('div',{style:'color:#fff;font-weight:700;text-align:center'},T('सही केलेली स्लिप आणि बिलं कॅमेऱ्यात घ्या','Show the signed slip and bills to the camera')),v,
+    h('div',{style:'color:#fff;font-weight:700;text-align:center'},title||T('सही केलेली स्लिप आणि बिलं कॅमेऱ्यात घ्या','Show the signed slip and bills to the camera')),v,
     h('div',{class:'row',style:'justify-content:center;gap:12px'},h('button',{class:'btn',id:'cam_x',onclick:()=>done(rej,new Error('cancel'))},T('रद्द','Cancel')),
       h('button',{class:'btn good',id:'cam_go',onclick:()=>{const w=v.videoWidth||640,hh=v.videoHeight||480,sc=Math.min(1,1000/w),cw=Math.round(w*sc),ch=Math.round(hh*sc);
         const c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');g.drawImage(v,0,0,cw,ch);
@@ -1466,16 +1466,23 @@ function hvPaySheet(b){const modes=HVMODES.filter(modeOn);const st={amt:'',mode:
       st.busy=true;this.disabled=true;const ok=await recPayX(b,{amt,mode:st.mode,note:st.note,ref:st.ref.trim(),cn:st.cn.trim(),cb:st.cb.trim(),cd:st.cd});
       if(ok){toast(T('नोंदवलं ✓','Saved ✓'));closeSheet();schedule();setTimeout(()=>hvAutoSet(b),600)}else{st.busy=false;draw()}}},T('सेव्ह','Save')))})}
 /* ---- डिलिव्हरीवाला: बिल स्वीकृती (स्वतःचा PIN) ---- */
-function hvAcceptSheet(d){const st={pin:'',err:'',busy:false};
+function hvAcceptSheet(d){const st={pin:'',err:'',busy:false,ph:[]};const pm=hvAccMode();
   openSheet(T('बिलं स्वीकारा · ','Accept bills · ')+d.no,(body,foot,draw)=>{
     body.append(h('div',{class:'card flat'},h('b',null,d.bills.length+T(' बिलं · एकूण ',' bills · total ')+inr(d.total)),h('div',{class:'small muted'},T('नेमणूक: ','Assigned by: ')+(d.byName||'')+' · '+fmtDT(d.at))),
       h('div',{style:'max-height:34vh;overflow:auto'},d.bills.map((x,i)=>h('div',{class:'row sb srow'},h('div',null,h('b',null,(i+1)+'. '+x.shop),h('div',{class:'small muted'},x.inv+' · '+fmtD(x.date))),h('b',{class:'num'},inr(x.amt))))),
       h('div',{class:'small',style:'font-weight:600'},T('तुमचा PIN टाकल्यावर ही बिलं तुम्ही स्वीकारली असं कायमचं नोंदवलं जाईल (नाव, तारीख, वेळ). नंतर फक्त मुख्य ॲडमिन बदलू शकतो.','When you enter your PIN, it is permanently recorded that you accepted these bills (name, date, time). Afterwards only the main Admin can change it.')),
+      pm!=='off'?h('div',{class:'card flat',id:'hv_accph'},h('b',null,'📸 '+T('बिलांचा फोटो','Photo of the bills')+(pm==='req'?' *':T(' (ऐच्छिक)',' (optional)'))),
+        h('div',{class:'small muted'},T('हातातली बिलं कॅमेऱ्यासमोर धरा. जास्तीत जास्त 3 फोटो.','Hold the bills in front of the camera. Up to 3 photos.')),
+        st.ph.length?h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;margin:6px 0'},st.ph.map((b64,i)=>h('div',{style:'position:relative'},h('img',{src:'data:image/jpeg;base64,'+b64,alt:'',style:'width:90px;height:90px;object-fit:cover;border-radius:8px'}),
+          h('button',{class:'btn sm',id:'hv_phx'+i,style:'position:absolute;top:2px;right:2px;padding:0 6px',onclick:()=>{st.ph.splice(i,1);draw()}},'✕')))):'',
+        st.ph.length<3?h('button',{class:'btn',id:'hv_cam',onclick:async()=>{st.err='';try{st.ph.push(await capturePhoto([d.no+' · '+ME.name,T('स्वीकृती','Acceptance')+' · '+fmtDT(Date.now())],T('हातातली बिलं कॅमेऱ्यासमोर धरा','Hold the bills in front of the camera')))}catch(e){if(e.message!=='cancel')st.err=e.message}draw()}},'📸 '+(st.ph.length?T('आणखी फोटो','Another photo'):T('फोटो काढा','Take photo'))):''):'',
       h('label',{class:'f'},T('तुमचा PIN','Your PIN'),h('input',{id:'hv_pin',type:'password',inputmode:'numeric',autocomplete:'off',value:st.pin,oninput:e=>st.pin=e.target.value})),
       st.err?h('div',{style:'color:var(--bad)',id:'hv_err'},st.err):'');
     foot.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn good',id:'hv_acc_go',disabled:st.busy,onclick:async function(){
+      if(pm==='req'&&!st.ph.length){st.err=T('आधी बिलांचा फोटो काढा','Take a photo of the bills first');draw();return}
       if(!st.pin){st.err=T('PIN टाका','Enter PIN');draw();return}st.busy=true;this.disabled=true;
-      try{await db.doc('hv/'+d.id).update({act:'accept',name:ME.name,upd:{by:ME.name,at:Date.now()}},{pin:st.pin});toast(T('स्वीकारलं ✓','Accepted ✓'));closeSheet();schedule()}
+      try{const ids=[];for(const b64 of st.ph){const r=await window.__api('hvphoto.acc',{hv:d.id,b64});ids.push(r.id)}
+        await db.doc('hv/'+d.id).update({act:'accept',name:ME.name,photos:ids,upd:{by:ME.name,at:Date.now()}},{pin:st.pin});toast(T('स्वीकारलं ✓','Accepted ✓'));closeSheet();schedule()}
       catch(e){st.busy=false;st.err=errMsg(e);st.pin='';draw()}}},'✅ '+T('मी स्वीकारतो','I accept')))})}
 function hvLostSheet(d,x,asAdm){noteSheet(T('बिल हरवलं: ','Bill lost: ')+x.inv,T('काय झालं','What happened'),true,async r=>hvU(d,asAdm?'lostset':'lost',{bill:x.id,note:r},'हरवलं'),T('हरवलं नोंदवा','Report lost'))}
 function hvLostClose(d,x){noteSheet(T('हरवलेलं बिल बंद करा: ','Close lost bill: ')+x.inv,T('निर्णय / शेरा','Decision / remark'),true,async(r,pin)=>hvU(d,'lostclose',{bill:x.id,note:r},'हरवलं बंद',pin),T('बंद करा','Close'),true)}
@@ -1499,6 +1506,7 @@ function hvSheet(id){openSheet(T('हस्तांतरण','Handover'),(body
   body.append(h('div',{class:'card flat',id:'hv_head'},h('div',{class:'row sb'},h('b',{style:'font-size:1.1rem'},d.no),h('span',{class:'pill '+stc},stl)),
     h('div',null,'👤 '+d.toName+(d.toPhone?' · '+d.toPhone:'')),
     h('div',{class:'small muted'},T('नेमलं: ','Assigned: ')+(d.byName||'')+' · '+fmtDT(d.at)),
+    d.acc&&(d.acc.photos||[]).length&&!d.photoGone?h('div',{class:'row',style:'gap:6px;flex-wrap:wrap'},d.acc.photos.map((p,k)=>h('button',{class:'btn sm',id:'hv_accph'+k,onclick:()=>hvPhotoView(p,T('स्वीकृतीचा फोटो · ','Acceptance photo · ')+d.no,(d.acc.name||'')+' · '+fmtDT(d.acc.at))},'📸 '+T('स्वीकृतीचा फोटो ','Acceptance photo ')+(k+1)))):'',
     d.acc?h('div',{class:'small',style:'color:var(--ok)'},'✍️ '+T('स्वीकारलं: ','Accepted: ')+d.acc.name+' · '+fmtDT(d.acc.at)):h('div',{class:'small',style:'color:var(--bad)'},'⏳ '+T('अजून स्वीकारलेलं नाही','Not accepted yet')+(hvLate(d)?' · '+T('उशीर','late'):'')),
     d.given?h('div',{class:'small'},'🤝 '+T('दिलं: ','Given: ')+d.given.name+' · '+fmtDT(d.given.at)+' '):'',
     d.given&&!d.photoGone?h('button',{class:'btn sm',id:'hv_ph',onclick:()=>hvPhotoShow(d)},'📷 '+T('सही स्लिपचा फोटो','Signed slip photo')):'',d.photoGone?h('span',{class:'small muted'},T('फोटो मुदतीनंतर काढला','Photo removed after retention period')):''),
@@ -1520,7 +1528,7 @@ function hvSheet(id){openSheet(T('हस्तांतरण','Handover'),(body
     h('div',{class:'row sb',style:'margin-top:8px'},h('b',null,T('एकूण','Total')),h('b',{class:'num'},inr(d.total))),
     h('details',{style:'margin-top:8px'},h('summary',{class:'small'},T('नोंद (कोणी, कधी, काय)','Log (who, when, what)')),(d.ev||[]).slice().reverse().map(e=>h('div',{class:'small muted'},fmtDT(e.at)+' · '+(e.name||'')+' · '+e.t+(e.note?' · '+e.note:'')))));
   foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')));
-  if(['acc','given'].includes(d.st)&&hvCan('hvGive'))foot.append(h('button',{class:'btn',id:'hv_print',onclick:()=>hvPrint(d)},'🖨 '+T('A5 स्लिप प्रिंट','Print A5 slip')));
+  if(['acc','given'].includes(d.st)&&hvCan('hvGive'))foot.append(h('button',{class:'btn',id:'hv_print',onclick:()=>hvPrintSheet(d)},'🖨 '+T('स्लिप प्रिंट (A5/A4)','Print slip (A5/A4)')));
   if(d.st==='acc'&&hvCan('hvGive'))foot.append(h('button',{class:'btn primary',id:'hv_give',onclick:()=>hvGiveFlow(d)},'📸 '+T('बिल दिलं','Bills given')));
   if(d.st==='given'&&hvCan('hvGive')&&hvCanClose(d))foot.append(h('button',{class:'btn good',id:'hv_close',onclick:async()=>{if(await hvU(d,'close',{},'पूर्ण')){toast(T('हस्तांतरण पूर्ण ✔','Handover closed ✔'));closeSheet()}}},'✔ '+T('पूर्ण करा','Close')));
   if(R&&hvActive(d)){
@@ -1546,7 +1554,7 @@ function hvView(){const R=rg('hv','all');const inRg=d=>R.all||inR(isoOf(new Date
   const list=all.filter(CF[cat]||CF.all);
   const per={};given.forEach(d=>d.bills.forEach(x=>{const I=hvBillInfo(d,x);if(I.ret||I.settled||I.due<=0)return;const p=per[d.to]||(per[d.to]={n:d.toName,c:0,a:0,old:0});p.c++;p.a=r2(p.a+I.due);p.old=Math.max(p.old,I.b?ageOf(I.b):0)}));
   return h('div',{style:'display:contents'},
-    h('div',{class:'row sb'},h('h2',null,'🤝 '+T('बिल हस्तांतरण','Bill handover')),h('div',{class:'row',style:'gap:6px'},hvCan('hvAsg')?h('button',{class:'btn primary',id:'hv_new',onclick:hvAssignSheet},'➕ '+T('नवीन हस्तांतरण','New handover')):'',hvCan('hvXl')?h('button',{class:'btn',id:'hv_xl',onclick:()=>exportHv(R)},'Excel'):'')),
+    h('div',{class:'row sb'},h('h2',null,'🤝 '+T('बिल हस्तांतरण','Bill handover')),h('div',{class:'row',style:'gap:6px'},hvCan('hvAsg')?h('button',{class:'btn primary',id:'hv_new',onclick:hvAssignSheet},'➕ '+T('नवीन हस्तांतरण','New handover')):'',hvCan('hvXl')?h('button',{class:'btn',id:'hv_xl',onclick:()=>exportHv(R)},'Excel'):'',isMain()?h('button',{class:'btn',id:'hv_set',onclick:hvSetSheet},'⚙️ '+T('हस्तांतरण सेटिंग','Handover settings')):'')),
     h('div',{class:'card flat'},rangePick('hv',false,true,'all')),
     h('div',{class:'grid cgrid'},gk(T('स्वीकृतीसाठी','Awaiting acceptance'),sent.length,sent.length?'g4':'g1','⏳',sent.some(hvLate)?T('उशीर झालेले आहेत','Some are late'):'',()=>{V.hvc='sent';schedule()}),gk(T('बिल द्यायचं','To hand over'),acc.length,acc.length?'g2':'g1','✍️','',()=>{V.hvc='acc';schedule()}),gk(T('हातात असलेली बिलं','Bills with staff'),heldBills.length,'g3','🤝',cmp(heldBills.reduce((a,z)=>a+z.I.due,0)),()=>drill({title:T('हातात असलेली बिलं','Bills with staff'),kind:'due',base:()=>heldBills.map(z=>z.I.b).filter(Boolean)})),gk(T('हरवलेली','Lost'),lostN,lostN?'g4':'g1','⚠','',()=>drill({title:T('हरवलेली बिलं','Lost bills'),kind:'sales',base:()=>{const o=[];HV().forEach(d=>Object.entries(d.lost||{}).forEach(([id,l])=>{if(l.st==='open'&&S.bills[id])o.push(S.bills[id])}));return o}}))),
     Object.keys(per).length?h('div',{class:'card',id:'hv_per'},h('b',null,T('डिलिव्हरीवाल्यानुसार (हातात असलेली बिलं)','By delivery person (bills in hand)')),Object.values(per).sort((a,b)=>b.a-a.a).map(p=>h('div',{class:'row sb srow'},h('span',null,p.n),h('span',{class:'small muted'},p.c+T(' बिलं · जुनं ',' bills · oldest ')+p.old+T(' दिवस',' d')),h('b',{class:'num'},inr(p.a))))):'',
@@ -1564,7 +1572,7 @@ function hvDashCard(){const sent=HV().filter(d=>d.st==='sent'),late=sent.filter(
 const myHv=()=>HV().filter(d=>ME&&d.to===ME.id);
 function hvBanner(){const m=myHv();const sent=m.filter(d=>d.st==='sent'),on=m.filter(d=>d.st==='acc'||d.st==='given');if(!m.length)return '';
   return h('div',{style:'display:contents',id:'hv_banner'},sent.length?h('div',{class:'card red',id:'hv_red',style:'cursor:pointer',onclick:()=>{V.tab='hvj';schedule()}},h('div',{class:'row sb'},h('b',null,'⏳ '+sent.length+T(' हस्तांतरण स्वीकृतीसाठी',' handover(s) waiting for you')),h('span',{class:'redb'},sent.reduce((a,d)=>a+d.bills.length,0)+T(' बिलं',' bills'))),h('div',{class:'small'},T('दाबा आणि PIN टाकून स्वीकारा','Tap, then accept with your PIN'))):'',
-    on.length?h('div',{class:'card flat',id:'hv_ok',style:'cursor:pointer',onclick:()=>{V.tab='hvj';schedule()}},h('b',null,'✅ '+T('मी स्वीकारले: ','I have accepted: ')+on.reduce((a,d)=>a+d.bills.length,0)+T(' बिलं',' bills')),h('div',{class:'small muted'},on.map(d=>d.no).join(', '))):'')}
+    on.length?h('div',{class:'card flat',id:'hv_ok',style:'cursor:pointer',onclick:()=>{if(on.length===1)hvMySheet(on[0].id);else{V.tab='hvj';schedule()}}},h('b',null,'✅ '+T('मी स्वीकारले: ','I have accepted: ')+on.reduce((a,d)=>a+d.bills.length,0)+T(' बिलं',' bills')),h('div',{class:'small muted'},on.map(d=>d.no).join(', '))):'')}
 function hvJobView(){const m=myHv();const sent=m.filter(d=>d.st==='sent'),acc=m.filter(d=>d.st==='acc'),given=m.filter(d=>d.st==='given'),done=m.filter(d=>d.st==='closed').slice(0,8);
   const bcard=(d,x,i)=>{const I=hvBillInfo(d,x),b=I.b;const ph=hvOn('hvPhone')&&b&&b.shopId&&S.shops[b.shopId]&&S.shops[b.shopId].phone;
     return h('div',{class:'srow',id:'hjb_'+x.id,style:'padding:8px 0;border-top:1px solid var(--line)'},h('div',{class:'row sb',style:'gap:8px'},h('div',null,h('b',null,(i+1)+'. '+x.shop),h('div',{class:'small muted'},x.inv+' · '+fmtD(x.date)+(b?' · '+ageOf(b)+T(' दिवस',' d'):'')),ph?h('a',{class:'small',href:'tel:'+ph},'📞 '+ph):''),
@@ -1575,12 +1583,12 @@ function hvJobView(){const m=myHv();const sent=m.filter(d=>d.st==='sent'),acc=m.
     sent.map(d=>h('div',{class:'card red',id:'hvq_'+d.id},h('div',{class:'row sb'},h('b',null,'⏳ '+d.no),h('span',{class:'redb'},d.bills.length+T(' बिलं',' bills')+' · '+inr(d.total))),h('div',{class:'small muted'},T('नेमलं: ','Assigned by: ')+(d.byName||'')+' · '+fmtDT(d.at)),
       h('div',null,d.bills.slice(0,4).map(x=>h('div',{class:'small'},x.shop+' · '+x.inv+' · '+inr(x.amt))),d.bills.length>4?h('div',{class:'small muted'},'+'+(d.bills.length-4)):''),
       h('button',{class:'btn good hvq_go',id:'hvq_go_'+d.id,style:'margin-top:8px',onclick:()=>hvAcceptSheet(d)},'✅ '+T('बिलं तपासा आणि स्वीकारा (PIN)','Check and accept (PIN)')))),
-    acc.map(d=>h('div',{class:'card flat',id:'hva_'+d.id},h('div',{class:'row sb'},h('b',null,'✅ '+d.no+' · '+T('मी स्वीकारले','I accepted')),h('b',{class:'num'},inr(d.total))),h('div',{class:'small muted'},fmtDT(d.acc&&d.acc.at)+' · '+T('आता ऑफिसमधून बिलं घ्या आणि स्लिपवर सही करा','Now collect the bills from the office and sign the slip')))),
-    given.map(d=>h('div',{class:'card',id:'hvg_'+d.id},h('div',{class:'row sb'},h('b',null,d.no),h('span',{class:'small muted'},'✅ '+T('मी स्वीकारले ','I accepted ')+fmtDT(d.acc&&d.acc.at))),
+    acc.map(d=>h('div',{class:'card flat',id:'hva_'+d.id,style:'cursor:pointer',onclick:()=>hvMySheet(d.id)},h('div',{class:'row sb'},h('b',null,'✅ '+d.no+' · '+T('मी स्वीकारले','I accepted')),h('b',{class:'num'},inr(d.total))),h('div',{class:'small muted'},fmtDT(d.acc&&d.acc.at)+' · '+T('आता ऑफिसमधून बिलं घ्या आणि स्लिपवर सही करा','Now collect the bills from the office and sign the slip')),h('div',{class:'small',style:'color:var(--accent);font-weight:600;margin-top:4px'},T('बिलं बघा →','View bills →')))),
+    given.map(d=>h('div',{class:'card',id:'hvg_'+d.id},h('div',{class:'row sb'},h('b',{style:'cursor:pointer;text-decoration:underline',onclick:()=>hvMySheet(d.id)},d.no+' 🔎'),h('span',{class:'small muted'},'✅ '+T('मी स्वीकारले ','I accepted ')+fmtDT(d.acc&&d.acc.at))),
       d.given&&!d.photoGone?h('button',{class:'btn sm',id:'hvg_ph_'+d.id,style:'margin:4px 0',onclick:()=>hvPhotoShow(d)},'📷 '+T('सही स्लिपचा फोटो','Signed slip photo')):'',
       d.bills.map((x,i)=>bcard(d,x,i)))),
     !m.length?h('div',{class:'card empty'},T('सध्या कोणतीही बिलं नेमलेली नाहीत','No bills assigned to you right now')):'',
-    done.length?h('details',{class:'card flat'},h('summary',{class:'small'},T('पूर्ण झालेली','Completed')+' ('+done.length+')'),done.map(d=>h('div',{class:'small muted'},d.no+' · '+d.bills.length+T(' बिलं',' bills')+' · '+inr(d.total)))):'')}
+    done.length?h('details',{class:'card flat'},h('summary',{class:'small'},T('पूर्ण झालेली','Completed')+' ('+done.length+')'),done.map(d=>h('div',{class:'small muted',style:'cursor:pointer;padding:3px 0',onclick:()=>hvMySheet(d.id)},d.no+' · '+d.bills.length+T(' बिलं',' bills')+' · '+inr(d.total)+' 🔎'))):'')}
 /* ---- Excel ---- */
 function exportHv(R){const rows=[[T('हस्तांतरण क्र.','Handover no.'),T('नेमल्याची तारीख','Assigned on'),T('कोणी नेमलं','Assigned by'),T('डिलिव्हरीवाला','Delivery person'),T('डिलिव्हरीवाल्याचा फोन','Delivery person phone'),T('अ.क्र.','No.'),T('बिल तारीख','Bill date'),T('बिल नंबर','Bill no.'),T('दुकान','Shop'),T('दुकानाचा फोन','Shop phone'),T('बिल रक्कम (नेमताना)','Amount (when assigned)'),T('स्वीकारल्याची वेळ','Accepted at'),T('कोणी स्वीकारलं','Accepted by'),T('बिल दिल्याची वेळ','Given at'),T('कोणी दिलं','Given by'),T('वसुली प्रकार','Collection modes'),T('वसूल रक्कम','Collected'),T('रेफरन्स / चेक तपशील','Reference / cheque details'),T('ऑफिसात कॅश मिळाली','Cash received at office'),T('चेक स्थिती','Cheque status'),T('अजून बाकी','Still due'),T('दिवस','Days'),T('स्थिती','Status'),T('सेटल','Settled'),T('शेरा / हरवलं','Remark / lost')]];
   const prow=[[T('हस्तांतरण क्र.','Handover no.'),T('डिलिव्हरीवाला','Delivery person'),T('बिल नंबर','Bill no.'),T('दुकान','Shop'),T('वेळ','Time'),T('कोणी नोंदवलं','Recorded by'),T('प्रकार','Mode'),T('रक्कम','Amount'),T('रेफरन्स','Reference'),T('चेक नं','Cheque no.'),T('बँक','Bank'),T('चेक तारीख','Cheque date'),T('ऑफिसात कॅश मिळाली','Cash at office'),T('चेक स्थिती','Cheque status'),T('शेरा','Note')]];
@@ -1634,7 +1642,7 @@ const drWho=b=>b.outcome?uName(b.doneBy||b.assignedTo):(nmList(b)||'—');
 const drSt=b=>b.outcome==='delivered'?T('डिलिव्हर','Delivered')+(b.payMode?' · '+pmL(b.payMode):''):b.outcome==='cancelled'?T('कॅन्सल','Cancelled')+(b.reason?' · '+b.reason:''):T('बाकी','Pending');
 const drAmt=b=>b.outcome==='delivered'?billAmt(b):num(b.total);
 const drSort=l=>l.slice().sort((a,b)=>(b.deliveryDate||b.date||'').localeCompare(a.deliveryDate||a.date||'')||String(a.party).localeCompare(String(b.party)));
-function printDoc(el,size){const old=document.getElementById('hvPrint');old&&old.remove();const stl=document.createElement('style');stl.id='pgst';stl.textContent='@page{size:'+size+';margin:9mm}';document.head.append(stl);
+function printDoc(el,size){const old=document.getElementById('hvPrint');old&&old.remove();document.querySelectorAll('#pgst').forEach(x=>x.remove());const stl=document.createElement('style');stl.id='pgst';stl.textContent='@page{size:'+size+';margin:9mm}';document.head.append(stl);
   el.id='hvPrint';document.body.append(el);const cl=()=>{el.remove();stl.remove();window.removeEventListener('afterprint',cl)};window.addEventListener('afterprint',cl);setTimeout(()=>{try{window.print()}catch(e){}},60)}
 function listDoc(title,list,meta){const l=drSort(list),tot=r2(l.reduce((a,b)=>a+drAmt(b),0)),due=r2(l.reduce((a,b)=>a+dueOf(b),0));
   return h('div',{id:'hvPrint',class:'hvslip drill'},
@@ -2837,6 +2845,65 @@ function fSearchSheet(){const st={q:''};
     foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')));
     setTimeout(()=>{const x=document.getElementById('fs_q');if(x&&!st.q)x.focus()},50)})}
 
+/* ===== हस्तांतरण: स्वीकृतीचा फोटो, डिलिव्हरीवाल्याचं तपशील पान, प्रिंटसाठी बिलं निवडा ===== */
+const hvAccMode=()=>PERM().hvAccPhoto||'opt';
+async function hvPhotoView(id,title,sub){let url='';try{const r=await window.__api('hvphoto.get',{id});url='data:image/jpeg;base64,'+r.b64}catch(e){toast(errMsg(e),true);return}
+  openSheet(title,(body,foot)=>{body.append(h('img',{src:url,id:'hv_photo',alt:'',style:'width:100%;border-radius:10px'}),sub?h('div',{class:'small muted'},sub):'');foot.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')))})}
+function hvStepLine(d){return [
+  h('div',{class:'small muted'},'📝 '+T('नेमलं: ','Assigned: ')+(d.byName||'')+' · '+fmtDT(d.at)),
+  d.acc?h('div',{class:'small',style:'color:var(--ok,#15803d)'},'✍️ '+T('मी स्वीकारलं: ','I accepted: ')+fmtDT(d.acc.at)):'',
+  d.given?h('div',{class:'small'},'🤝 '+T('ऑफिसने बिलं दिली: ','Office handed bills: ')+(d.given.name||'')+' · '+fmtDT(d.given.at)):(d.acc?h('div',{class:'small',style:'color:var(--warn,#d97706)'},'⏳ '+T('ऑफिसमधून बिलं घ्यायची आणि स्लिपवर सही करायची बाकी','Still to collect the bills from office and sign the slip')):'')]}
+function hvMySheet(id){openSheet('🤝 '+T('माझं हस्तांतरण','My handover'),(body,foot)=>{const d=S.hv[id];if(!d){body.append(h('div',{class:'empty'},T('सापडलं नाही','Not found')));return}
+  const info=d.bills.map(x=>hvBillInfo(d,x));const open=info.filter(I=>!I.settled&&!I.ret&&!I.lost);
+  const due=r2(open.reduce((a,I)=>a+Math.max(0,num(I.due)),0)),got=r2(d.bills.reduce((a,x,i)=>a+Math.max(0,num(x.amt)-Math.max(0,num(info[i].due))),0));
+  const [stl,stc]=hvStL(d);
+  body.append(h('div',{class:'card flat',id:'hvm_head'},h('div',{class:'row sb'},h('b',{style:'font-size:1.1rem'},d.no),h('span',{class:'pill '+stc},stl)),...hvStepLine(d)),
+    h('div',{class:'grid'},kpi(T('बिलं','Bills'),d.bills.length),kpi(T('एकूण','Total'),inr(d.total)),kpi(T('वसूल','Collected'),inr(got),'','good'),kpi(T('बाकी','Due'),inr(due),'',due?'bad':'')),
+    d.acc&&(d.acc.photos||[]).length&&!d.photoGone?h('div',{class:'row',style:'gap:6px;flex-wrap:wrap'},d.acc.photos.map((p,i)=>h('button',{class:'btn sm',id:'hvm_ph'+i,onclick:()=>hvPhotoView(p,T('स्वीकृतीचा फोटो ','Acceptance photo ')+(i+1),fmtDT(d.acc.at))},'📸 '+T('माझा फोटो ','My photo ')+(i+1)))):'',
+    d.given&&!d.photoGone?h('button',{class:'btn sm',id:'hvm_slip',onclick:()=>hvPhotoShow(d)},'📷 '+T('सही स्लिपचा फोटो','Signed slip photo')):'',
+    d.st!=='given'?h('div',{class:'small muted'},T('ऑफिसने बिलं हातात दिल्यावर इथूनच प्रत्येक बिलाची वसुली नोंदवता येईल.','Once the office hands over the bills, record each collection here.')):'',
+    h('div',{id:'hvm_bills'},d.bills.map((x,i)=>hvMyBill(d,x,i))));
+  foot.append(h('button',{class:'btn primary',onclick:closeSheet},T('बंद','Close')))})}
+function hvMyBill(d,x,i){const I=hvBillInfo(d,x),b=I.b;const ph=hvOn('hvPhone')&&b&&b.shopId&&S.shops[b.shopId]&&S.shops[b.shopId].phone;
+  const pill=I.settled?h('span',{class:'pill good'},'✅ '+T('सेटल','Settled')):I.ret?h('span',{class:'pill mute'},T('परत घेतलं','Taken back')):I.lost?h('span',{class:'pill bad'},T('हरवलं','Lost')):I.due<=0?h('span',{class:'pill good'},T('वसूल','Collected')):h('span',{class:'pill warn'},T('बाकी ','Due ')+inr(I.due));
+  return h('div',{class:'srow',id:'hvmb_'+x.id,style:'padding:8px 0;border-top:1px solid var(--line)'},
+    h('div',{class:'row sb',style:'gap:8px;align-items:flex-start'},h('div',null,h('b',null,(i+1)+'. '+x.shop),h('div',{class:'small muted'},x.inv+' · '+fmtD(x.date)+(b?' · '+ageOf(b)+T(' दिवस',' d'):'')),ph?h('a',{class:'small',href:'tel:'+ph},'📞 '+ph):''),
+      h('div',{style:'text-align:right'},h('b',{class:'num'},inr(x.amt)),h('div',null,pill))),
+    ((b&&b.pays)||[]).map(p=>h('div',{class:'small muted',style:'margin-left:10px'},hvModeL(p.mode)+' '+inr(p.amt)+(p.ref?' · '+p.ref:'')+(p.chq?' · #'+p.chq.no:'')+' · '+fmtDT(p.at))),
+    d.st==='given'&&!I.ret&&!I.settled&&!I.lost&&I.due>0&&b?h('div',{class:'row',style:'gap:6px;margin-top:6px'},h('button',{class:'btn sm good',onclick:()=>{closeSheet();hvPaySheet(b)}},'✓ '+T('वसूल झालं','Collected')),h('button',{class:'btn sm',onclick:()=>{closeSheet();hvLostSheet(d,x,false)}},'⚠ '+T('बिल हरवलं','Bill lost'))):'')}
+/* ---- A5 प्रिंट: सगळी किंवा निवडलेली बिलं, 1 किंवा 2 प्रती ---- */
+function hvPrintSheet(d){const st={mode:'all',sel:new Set(),copies:1,size:PERM().hvPaper==='A4'?'A4':'A5'};
+  d.bills.forEach(x=>{const I=hvBillInfo(d,x);if(!I.settled&&!I.ret)st.sel.add(x.id)});if(!st.sel.size)d.bills.forEach(x=>st.sel.add(x.id));
+  openSheet('🖨 '+T('स्लिप प्रिंट · ','Print slip · ')+(d.no||''),(body,foot,draw)=>{const pick=st.mode==='all'?d.bills:d.bills.filter(x=>st.sel.has(x.id));
+    body.append(h('div',{class:'chips'},[['all',T('सगळी बिलं','All bills')+' ('+d.bills.length+')'],['sel',T('निवडलेली बिलं','Selected bills')]].map(([k,l])=>h('button',{class:'chip',id:'hpp_'+k,'aria-pressed':String(st.mode===k),onclick:()=>{st.mode=k;draw()}},l))),
+      st.mode==='sel'?h('div',null,h('label',{class:'row',style:'gap:8px;padding:4px 0'},h('input',{type:'checkbox',id:'hpp_all',checked:st.sel.size===d.bills.length,onchange:e=>{d.bills.forEach(x=>e.target.checked?st.sel.add(x.id):st.sel.delete(x.id));draw()}}),h('b',null,T('सगळी निवडा','Select all'))),
+        h('div',{id:'hpp_list',style:'max-height:40vh;overflow:auto'},d.bills.map((x,i)=>{const I=hvBillInfo(d,x);return h('label',{class:'row sb',style:'gap:8px;padding:5px 0;border-top:1px solid var(--line)'},h('input',{type:'checkbox',id:'hppb_'+x.id,checked:st.sel.has(x.id),onchange:e=>{e.target.checked?st.sel.add(x.id):st.sel.delete(x.id);draw()}}),
+          h('span',{class:'grow small'},h('b',null,(i+1)+'. '+x.shop),' · '+x.inv+' · '+fmtD(x.date),I.settled?h('span',{class:'pill good',style:'margin-left:4px'},T('सेटल','Settled')):I.ret?h('span',{class:'pill mute',style:'margin-left:4px'},T('परत','Back')):''),h('b',{class:'num'},inr(x.amt)))}))):'',
+      h('div',{class:'row',style:'gap:8px;align-items:center'},h('b',null,T('प्रती','Copies')),h('div',{class:'chips'},[1,2].map(n=>h('button',{class:'chip',id:'hpp_c'+n,'aria-pressed':String(st.copies===n),onclick:()=>{st.copies=n;draw()}},n+(n===2?T(' (ऑफिस + डिलिव्हरीवाला)',' (office + delivery)'):''))))),
+      h('div',{class:'row',style:'gap:8px;align-items:center'},h('b',null,T('कागद','Paper')),h('div',{class:'chips'},['A5','A4'].map(z=>h('button',{class:'chip',id:'hpp_'+z,'aria-pressed':String(st.size===z),onclick:()=>{st.size=z;draw()}},z)))),
+      h('div',{class:'small muted'},pick.length+T(' बिलं · एकूण ',' bills · total ')+inr(r2(pick.reduce((a,x)=>a+num(x.amt),0)))),
+      h('div',{class:'small muted'},st.size==='A4'&&st.copies===2?T('दोन्ही प्रती एकाच A4 पानावर (मधे कापायची रेघ).','Both copies on one A4 page (cut line in the middle).'):st.copies===2?T('A5: प्रत्येक प्रत वेगळ्या पानावर.','A5: each copy on its own page.'):T('बिलं कितीही असली तरी स्लिप एकाच पानावर बसवली जाईल.','However many bills, the slip is fitted on one page.')),
+      h('div',{class:'small muted'},T('प्रिंटर प्रिंटच्या खिडकीत निवडा. तिथेही कागद ','Choose the printer in the print window. Set paper ')+st.size+T(' ठेवा.',' there too.')));
+    foot.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'hpp_go',disabled:!pick.length,onclick:()=>{const sub={...d,bills:pick,total:r2(pick.reduce((a,x)=>a+num(x.amt),0))};
+      closeSheet();printFit(()=>{const s=hvSlip(sub);s.removeAttribute('id');return s},st.size,st.copies)}},'🖨 '+T('प्रिंट','Print')))})}
+/* स्लिप एकाच पानावर बसवा: पानाच्या आकाराप्रमाणे आपोआप लहान करा (A5/A4), 2 प्रती A4 वर एकाच पानावर */
+function printFit(mk,size,copies){const MM=96/25.4,P=size==='A4'?{w:210,h:297}:{w:148,h:210},M=9,aw=(P.w-2*M)*MM,ah=(P.h-2*M)*MM-6;
+  const same=size==='A4'&&copies===2,th=same?(ah-14)/2:ah;
+  const box=h('div',{style:'position:absolute;left:-20000px;top:0;visibility:hidden'});document.body.append(box);
+  const fit=sl=>{let sc=1;box.append(sl);for(let k=0;k<4;k++){sl.style.zoom='';sl.style.width=(aw/sc)+'px';const hh=sl.getBoundingClientRect().height;const n=Math.min(1,th*0.93/hh);if(Math.abs(n-sc)<0.01)break;sc=n}
+    sl.remove();sl.style.width=(aw/sc)+'px';sl.style.zoom=String(sc);sl.style.margin='0';return sl};
+  const wrap=h('div',null);
+  for(let i=0;i<copies;i++){const sl=fit(mk());const cell=h('div',{style:'height:'+Math.floor(th)+'px;overflow:hidden'},sl);
+    if(i<copies-1){if(same)cell.style.borderBottom='1px dashed #000',cell.style.marginBottom='12px';else cell.style.cssText+=';page-break-after:always;break-after:page'}
+    wrap.append(cell)}
+  box.remove();printDoc(wrap,size)}
+function hvSetSheet(){openSheet('⚙️ '+T('हस्तांतरण सेटिंग','Handover settings'),(body,foot)=>{body.append(hvAccCard(),hvPermCard());foot.append(h('button',{class:'btn primary',onclick:()=>{closeSheet();schedule()}},T('बंद','Close')))})}
+function hvAccCard(){const m=hvAccMode();return h('div',{class:'card',id:'hvacc_card',style:'display:flex;flex-direction:column;gap:8px'},h('h3',null,'📸 '+T('स्वीकारताना बिलांचा फोटो','Photo of bills at acceptance')),
+  h('div',{class:'small muted'},T('डिलिव्हरीवाला बिलं स्वीकारताना कॅमेऱ्याने फोटो घेईल (गॅलरीतून नाही). फोटोवर हस्तांतरण नंबर, नाव, वेळ छापली जाते.','The delivery person takes a camera photo while accepting (not from gallery). Handover no., name and time are stamped on it.')),
+  h('div',{class:'chips'},[['off',T('फोटो नको','No photo')],['opt',T('ऐच्छिक','Optional')],['req',T('सक्तीचा (compulsory)','Compulsory')]].map(([k,l])=>h('button',{class:'chip',id:'hva_'+k,'aria-pressed':String(m===k),disabled:!isMain(),onclick:async()=>{if(await savePerm({hvAccPhoto:k})){toast(T('सेव्ह झालं ✅','Saved ✅'));const c=document.getElementById('hvacc_card');if(c)c.replaceWith(hvAccCard())}}},l))),
+  h('h3',{style:'margin-top:6px'},'🖨 '+T('स्लिप प्रिंटचा कागद (सुरुवातीचा)','Slip paper size (default)')),
+  h('div',{class:'chips'},['A5','A4'].map(z=>h('button',{class:'chip',id:'hvpz_'+z,'aria-pressed':String((PERM().hvPaper==='A4'?'A4':'A5')===z),disabled:!isMain(),onclick:async()=>{if(await savePerm({hvPaper:z})){toast(T('सेव्ह झालं ✅','Saved ✅'));const c=document.getElementById('hvacc_card');if(c)c.replaceWith(hvAccCard())}}},z))))}
+
 /* ---------- import ---------- */
 /* ---- Vyapar/Tax-invoice PDF reader: text items [{s,x,y}] per page -> bills ---- */
 function parseInvoicePdf(pages){
@@ -3755,7 +3822,7 @@ function upCard(){if(!isMain())return null;const us=Object.values(S.users).filte
       if(ok)toast('✅ '+u.name+T(' चे अधिकार सेव्ह झाले. पुढच्या वेळी ॲप उघडल्यावर लागू होतील.',' — saved. Applies next time the app refreshes.'))}},'✓ '+T('सेव्ह करा','Save')))}
 function settingsView0(){
   const off=officeOf();
-  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),pinCard(),upCard(),verCard(),idleCard(),chqCard(),backupCard(),
+  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),pinCard(),upCard(),verCard(),hvAccCard(),idleCard(),chqCard(),backupCard(),
     h('div',{class:'card',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'ऑफिस आणि मार्ग'),
       h('div',{class:'small muted'},'ऑफिसची जागा ठरवली की डिलिव्हरीवाल्यांच्या स्क्रीनवर दुकानं ऑफिसपासून जवळच्या क्रमाने लागतात आणि दुकानांना क्रमांक मिळतात.'),
       officeCardView(),
