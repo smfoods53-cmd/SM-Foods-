@@ -1270,6 +1270,7 @@ function bsSetCard(){if(!isAdm())return null;bsSub();const s0=bsSet(),st={...s0}
     h('div',{class:'small muted'},T('आधी "चाचणी प्रिंट" साध्या कागदावर काढा. तो कागद स्लिपवर ठेवून उजेडात पाहा. मजकूर उजवीकडे हवा तर X वाढवा, खाली हवा तर Y वाढवा (मिमी). लहान-मोठं हवं तर आकार % बदला.','First take a "Test print" on plain paper, hold it over the slip against light. To move text right increase X, to move down increase Y (mm). Change size % to shrink/grow.')),
     h('div',{class:'fields'},fld('dx','X (मिमी) →',{num:1}),fld('dy','Y (मिमी) ↓',{num:1}),fld('sc',T('आकार %','Size %'),{num:1}),fld('fs',T('अक्षर (मिमी)','Font (mm)'),{num:1}),
       fld('w',T('स्लिप लांबी (मिमी)','Slip width (mm)'),{num:1}),fld('h',T('स्लिप उंची (मिमी)','Slip height (mm)'),{num:1}),fld('acx',T('खाते नं. सुरुवात डावीकडे (मिमी)','Account start, left copy (mm)'),{num:1}),fld('acx2',T('खाते नं. सुरुवात बँक प्रत (मिमी)','Account start, bank copy (mm)'),{num:1}),fld('apitch',T('खाते नं. चौकट रुंदी (मिमी)','Account box width (mm)'),{num:1})),
+    main?bsNudge(st):'',
     main?h('div',{class:'card flat',style:'border-color:var(--accent)'},h('b',null,'🖨 '+T('तुमच्या प्रिंटरसाठी मोजलेली सेटिंग','Settings measured for your printer')),
       h('div',{class:'small muted'},T('स्लिपचं अचूक माप 9.6 × 3.6 इंच (243.84 × 91.44 मिमी). हे बटण दाबा आणि प्रिंट करताना Paper size = तुम्ही बनवलेला Custom 9.6 × 3.6 इंच, Landscape, Margins None, Scale 100 निवडा.','Exact slip size 9.6 × 3.6 in (243.84 × 91.44 mm). Press this, then print with Paper size = your Custom 9.6 × 3.6 in, Landscape, Margins None, Scale 100.')),
       h('button',{class:'btn primary',id:'bss_preset',style:'margin-top:6px',onclick:async()=>{const d={};Object.keys(BS_DEF).forEach(k=>d[k]=st[k]);Object.assign(d,{pw:0,pox:'',poy:'',dx:0,dy:0,sc:100,w:243.84,h:91.44});
@@ -1281,6 +1282,17 @@ function bsSetCard(){if(!isAdm())return null;bsSub();const s0=bsSet(),st={...s0}
       h('button',{class:'btn',id:'bss_sample',onclick:()=>bsPrint([bsSample()],{demo:true})},'🧾 '+T('नमुना चेक स्लिप','Sample cheque slip')),
       h('button',{class:'btn',id:'bss_csample',onclick:()=>bsPrint([{kind:'cash',date:today(),notes:{500:20,200:15,100:12,50:6,20:5,10:4},others:35,total:18335}],{demo:true})},'💵 '+T('नमुना कॅश स्लिप','Sample cash slip'))),
     main?'':h('div',{class:'small muted'},T('बदल फक्त मुख्य ॲडमिन करू शकतो.','Only the main admin can change these.')),bsBanksCard())}
+/* ← → ↑ ↓ बटणांनी छपाई सरकवा (लगेच सेव्ह) */
+function bsNudge(st){const step=V.bsStep||1;
+  const mv=async(ax,dv)=>{const d={};Object.keys(BS_DEF).forEach(k=>d[k]=st[k]);d[ax]=r2(num(d[ax])+dv);if(await wr('bslip','_set',d,T('छपाई सरकवली','Print moved'))){st[ax]=d[ax];S.bslip._set={...(S.bslip._set||{}),...d};toast((ax==='dx'?'↔ X = ':'↕ Y = ')+d[ax]+' मिमी');schedule()}};
+  const B=(id,t,ax,dv)=>h('button',{class:'btn',id,style:'min-width:64px;font-size:1.3rem',onclick:()=>mv(ax,dv)},t);
+  return h('div',{class:'card flat',id:'bs_nudge',style:'border-color:var(--accent);text-align:center'},
+    h('b',null,'🎯 '+T('छपाई सरकवा','Move the print')),h('div',{class:'small muted'},T('छापलेला मजकूर चौकटीच्या कोणत्या बाजूला सरकवायचा ते बाण दाबा. लगेच सेव्ह होतं.','Press the arrow for the direction the printed text should move. Saved at once.')),
+    h('div',{style:'display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:6px;margin:8px 0'},
+      h('span'),B('bn_up','⬆️','dy',-step),h('span'),B('bn_l','⬅️','dx',-step),h('div',{style:'align-self:center;font-weight:700;min-width:92px'},'X '+num(st.dx)+h('br').outerHTML.replace(/<br>/,' · ')+'Y '+num(st.dy)),B('bn_r','➡️','dx',step),h('span'),B('bn_dn','⬇️','dy',step),h('span')),
+    h('div',{class:'chips',style:'justify-content:center'},[0.5,1,2,5].map(v=>h('button',{class:'chip',id:'bn_s'+String(v).replace('.','_'),'aria-pressed':String(step===v),onclick:()=>{V.bsStep=v;schedule()}},v+' मिमी'))),
+    h('div',{class:'row',style:'justify-content:center;margin-top:8px;flex-wrap:wrap'},h('button',{class:'btn primary',id:'bn_print',onclick:()=>bsPrint([bsSample()],{demo:true})},'🧾 '+T('नमुना पुन्हा छापा','Print sample again')),
+      h('button',{class:'btn',id:'bn_reset',onclick:async()=>{await mv('dx',-num(st.dx));await mv('dy',-num(st.dy))}},'↺ '+T('0 वर आणा','Reset to 0'))))}
 function bsSample(){const it=[['Ram Stores','SBI Hadapsar','Pune','004512',12500],['Shiv Kirana','Bank of Maharashtra','Pune','118734',8350.5],['Om Traders','ICICI Kothrud','Pune','300219',25000],['Sai Mart','HDFC Baner','Pune','771045',4320],['Jay Bhavani','Axis Pimpri','Pune','560013',15675],['Balaji Stores','Kotak Wakad','Pune','224190',9900],['Ganesh General','SBI Chinchwad','Pune','889012',3210]].map((x,i)=>({k:'s'+i,party:x[0],bank:x[1],city:x[2],no:x[3],amt:x[4]}));
   return {kind:'chq',date:today(),items:it,total:r2(it.reduce((a,x)=>a+x.amt,0))}}
 
