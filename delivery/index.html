@@ -1150,7 +1150,7 @@ function collCharts(list,shops){
 
 /* ================= 🏦 बँक स्लिप: HDFC जमा स्लिपवर चेक / कॅश आपोआप छापणे (फक्त ॲडमिन + सब ॲडमिन) ================= */
 let BS_SUB=false;function bsSub(){if(BS_SUB||!db)return;BS_SUB=true;subscribe('bslip',false)}
-const BS_DEF={acct:'',name:'',phone:'',pan:'',city:'',dx:0,dy:0,sc:100,w:240,h:93,apitch:4.35,acx:7.6,acx2:152.6,fs:3,flip:false,pw:0,pox:'',poy:''};
+const BS_DEF={acct:'',name:'',phone:'',pan:'',city:'',dx:0,dy:0,sc:100,w:243.84,h:91.44,apitch:4.35,acx:7.6,acx2:152.6,fs:3,flip:false,pw:0,pox:'',poy:''};
 const bsSet=()=>({...BS_DEF,...((S.bslip||{})._set||{})});
 const BS_ROWS=7;
 const bsPW=w=>{const p=num(bsSet().pw);return p>num(w)?p:num(w)};
@@ -1200,12 +1200,12 @@ function bsSlipEl(sl,o){const s1=bsSet(),S0=o&&o.demo?{...s1,acct:s1.acct||'5010
   add(h('div',{style:'position:absolute;left:'+BSL.wordsR[0]+'mm;top:'+(BSL.wordsR[1]-fw*.6)+'mm;width:58mm;font-size:'+fw+'mm;line-height:1.15'},wd));
   if(cv){/* चाचणीसाठी स्लिपची बाह्यरेषा आणि टेबलच्या रेषा */
     const ln=(x,y,w,h0)=>kids.push(h('div',{style:'position:absolute;left:'+x+'mm;top:'+y+'mm;width:'+w+'mm;height:'+h0+'mm;border:0.2mm solid #9ab'}));
-    ln(0,0,num(S0.w),num(S0.h));ln(92.8,0,0,num(S0.h));ln(5.4,BSL.rowL,80.7,BSL.rhL*BS_ROWS);ln(96.4,BSL.rowR,131.9,BSL.rhR*BS_ROWS);
+    ln(0,0,240,93);ln(92.8,0,0,93);ln(5.4,BSL.rowL,80.7,BSL.rhL*BS_ROWS);ln(96.4,BSL.rowR,131.9,BSL.rhR*BS_ROWS);
     for(let i=1;i<BS_ROWS;i++){ln(5.4,BSL.rowL+i*BSL.rhL,80.7,0);ln(96.4,BSL.rowR+i*BSL.rhR,131.9,0)}
     ln(BSL.dateL[0],BSL.dateL[1]-2.4,BSL.dpitch*8,4.8);ln(BSL.dateR[0],BSL.dateR[1]-2.4,BSL.dpitch*8,4.8);ln(BSL.contact[0],BSL.contact[1]-2.2,BSL.bpitch*10,4.4)}
   const PW=bsPW(S0.w),OX=bsOX(PW,S0.w),OY=bsOY();
   return h('div',{class:'bslip',style:'position:relative;width:'+PW+'mm;height:'+bsPH(S0.h)+'mm;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;page-break-after:always;break-after:page'},
-    h('div',{style:'position:absolute;left:'+OX+'mm;top:'+OY+'mm;width:'+S0.w+'mm;height:'+S0.h+'mm;overflow:hidden;'+(s1.flip?'transform:rotate(180deg);transform-origin:50% 50%;':'')},h('div',{style:'position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;transform:translate('+num(S0.dx)+'mm,'+num(S0.dy)+'mm) scale('+(num(S0.sc)||100)/100+')'},kids)))}
+    h('div',{style:'position:absolute;left:'+OX+'mm;top:'+OY+'mm;width:'+S0.w+'mm;height:'+S0.h+'mm;overflow:hidden;'+(s1.flip?'transform:rotate(180deg);transform-origin:50% 50%;':'')},h('div',{style:'position:absolute;left:0;top:0;width:240mm;height:93mm;transform-origin:0 0;transform:translate('+num(S0.dx)+'mm,'+num(S0.dy)+'mm) scale('+((num(S0.sc)||100)/100*num(S0.w)/240)+','+((num(S0.sc)||100)/100*num(S0.h)/93)+')'},kids)))}
 const fmtAmt=v=>{const n=r2(num(v));return n.toLocaleString('en-IN',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})};
 function bsPrint(slips,o){const S0=bsSet();const old=document.getElementById('hvPrint');old&&old.remove();document.querySelectorAll('#pgst').forEach(x=>x.remove());
   const stl=document.createElement('style');stl.id='pgst';stl.textContent='@page{size:'+(o&&o.a4||num(S0.pw)>0?'297mm 210mm':bsPW(S0.w)+'mm '+S0.h+'mm')+';margin:0}';document.head.append(stl);
@@ -1271,8 +1271,8 @@ function bsSetCard(){if(!isAdm())return null;bsSub();const s0=bsSet(),st={...s0}
     h('div',{class:'fields'},fld('dx','X (मिमी) →',{num:1}),fld('dy','Y (मिमी) ↓',{num:1}),fld('sc',T('आकार %','Size %'),{num:1}),fld('fs',T('अक्षर (मिमी)','Font (mm)'),{num:1}),
       fld('w',T('स्लिप लांबी (मिमी)','Slip width (mm)'),{num:1}),fld('h',T('स्लिप उंची (मिमी)','Slip height (mm)'),{num:1}),fld('acx',T('खाते नं. सुरुवात डावीकडे (मिमी)','Account start, left copy (mm)'),{num:1}),fld('acx2',T('खाते नं. सुरुवात बँक प्रत (मिमी)','Account start, bank copy (mm)'),{num:1}),fld('apitch',T('खाते नं. चौकट रुंदी (मिमी)','Account box width (mm)'),{num:1})),
     main?h('div',{class:'card flat',style:'border-color:var(--accent)'},h('b',null,'🖨 '+T('तुमच्या प्रिंटरसाठी मोजलेली सेटिंग','Settings measured for your printer')),
-      h('div',{class:'small muted'},T('तुमच्या शेवटच्या छापलेल्या स्लिपवरून मोजलं (A4 वर प्रिंटर स्लिप पानाच्या मधोमध घेतो). हे बटण पुन्हा दाबा — छपाई चौकटीत येईल. प्रिंटरची सेटिंग आता बदलू नका.','Measured from your last printed slip. Press again — print will land in the boxes. Do not change printer settings now.')),
-      h('button',{class:'btn primary',id:'bss_preset',style:'margin-top:6px',onclick:async()=>{const d={};Object.keys(BS_DEF).forEach(k=>d[k]=st[k]);Object.assign(d,{pw:297,pox:47.4,poy:59,dx:0,dy:0,sc:100,w:240,h:93});
+      h('div',{class:'small muted'},T('स्लिपचं अचूक माप 9.6 × 3.6 इंच (243.84 × 91.44 मिमी). हे बटण दाबा आणि प्रिंट करताना Paper size = तुम्ही बनवलेला Custom 9.6 × 3.6 इंच, Landscape, Margins None, Scale 100 निवडा.','Exact slip size 9.6 × 3.6 in (243.84 × 91.44 mm). Press this, then print with Paper size = your Custom 9.6 × 3.6 in, Landscape, Margins None, Scale 100.')),
+      h('button',{class:'btn primary',id:'bss_preset',style:'margin-top:6px',onclick:async()=>{const d={};Object.keys(BS_DEF).forEach(k=>d[k]=st[k]);Object.assign(d,{pw:0,pox:'',poy:'',dx:0,dy:0,sc:100,w:243.84,h:91.44});
         if(await wr('bslip','_set',d,T('प्रिंटर सेटिंग','Printer preset'))){Object.assign(st,d);toast(T('✅ सेट झालं. आता "नमुना चेक स्लिप" छापून पाहा.','✅ Done. Now print the "Sample cheque slip".'));schedule()}}},'✅ '+T('माझ्या प्रिंटरप्रमाणे सेट करा','Set for my printer'))):'',
     h('label',{class:'row',style:'gap:8px;padding:6px 0'},h('input',{type:'checkbox',id:'bss_ctr',checked:num(st.pw)>0,disabled:!main,onchange:e=>{st.pw=e.target.checked?297:0}}),'↔ '+T('प्रिंटर स्लिप मधोमध घेतो (A4 रुंदीच्या ट्रेमध्ये) — छपाई डावीकडे सरकत असेल तर ✓ करा','Printer feeds the slip in the centre (A4-wide tray) — tick if print shifts to the left')),
     h('label',{class:'row',style:'gap:8px;padding:6px 0'},h('input',{type:'checkbox',id:'bss_flip',checked:!!st.flip,disabled:!main,onchange:e=>st.flip=e.target.checked}),'🔄 '+T('उलटं छापा (180°) — प्रिंट उलटी येत असेल तर हे ✓ करा','Print upside down (180°) — tick if the print comes out reversed')),
