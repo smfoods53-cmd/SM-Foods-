@@ -676,7 +676,7 @@ const errMsg=e=>{const c=e&&e.code;
 
 /* ---------- state ---------- */
 const ROLE={main:'मुख्य ॲडमिन',sub:'सब ॲडमिन',delivery:'डिलिव्हरीवाला',sales:'सेल्समन',viewer:'फक्त पाहणारा'};
-const S={bfmt:{},pinlog:{},rchk:{},task:{},taskr:{},hv:{},appr:{},coll:{},vy:{},bin:{},chg:{},cn:{},users:{},shops:{},skus:{},bills:{},exp:{},settle:{},ready:{},ownerFlag:false,canWrite:null};
+const S={bslip:{},bfmt:{},pinlog:{},rchk:{},task:{},taskr:{},hv:{},appr:{},coll:{},vy:{},bin:{},chg:{},cn:{},users:{},shops:{},skus:{},bills:{},exp:{},settle:{},ready:{},ownerFlag:false,canWrite:null};
 let db=null,ME=null,XL=null,assetsApi=null,dlApi=null,booted=false;
 const V={bd:'',rg:{},bt:'bill',tab:null,date:today(),dd:today(),fil:'all',sel:new Set(),q:'',list:'users',setd:today(),expd:today()};
 const F={}; // form state that survives re-render
@@ -871,7 +871,8 @@ function render(){
   const views={rchk:rcView,task:taskView,sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
   const banner=S.canWrite===false?h('div',{class:'card flat',style:'border-color:var(--warn)'},'तुम्हाला फक्त पाहता येईल. एंट्री सेव्ह करण्यासाठी ॲडमिनने तुम्हाला वापरण्याची परवानगी द्यावी लागेल.'):null;
   const roBan=RO()?h('div',{class:'card flat',id:'ro_ban',style:'border-color:var(--accent)'},'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.'):null;
-  app.replaceChildren(...[banner,roBan,syncBar(),verBanner(),views[V.tab]()].filter(Boolean));
+  app.replaceChildren(...[banner,roBan,syncBar(),verBanner(),V.tab==='today'||V.tab==='day'?bsBar():null,views[V.tab]()].filter(Boolean));
+  try{bsPopCheck()}catch(_){}
   runCU();if(V.tab!==LASTTAB){LASTTAB=V.tab;app.classList.add('enter');clearTimeout(window.__enT);window.__enT=setTimeout(()=>app.classList.remove('enter'),700)}
   if(keep){const el=document.getElementById(keep.id);if(el){el.focus();try{if(keep.s!=null)el.setSelectionRange(keep.s,keep.e)}catch(_){}}}
 }
@@ -1146,6 +1147,294 @@ function collCharts(list,shops){
     hbarsC(T('टॉप थकबाकी दुकानं','Top outstanding shops'),shops.slice(0,8).map(s=>[s.name,s.due,'linear-gradient(90deg,#fb7185,#e11d48)']),cmp,sig+'b'),
     hbarsC(T('गेल्या ७ दिवसांची वसुली','Collected in last 7 days'),days.map(d=>[fmtD(d).slice(0,5),pd[d]||0,'linear-gradient(90deg,#60a5fa,#2563eb)']),cmp,sig+'c'),
     hbarsC(T('कोणी किती वसूल केलं (३० दिवस)','Collected by person (30 days)'),Object.entries(pp).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([n,v])=>[n,v,'linear-gradient(90deg,#34d399,#15803d)']),cmp,sig+'d'))}
+
+/* ================= 🏦 बँक स्लिप: HDFC जमा स्लिपवर चेक / कॅश आपोआप छापणे (फक्त ॲडमिन + सब ॲडमिन) ================= */
+let BS_SUB=false;function bsSub(){if(BS_SUB||!db)return;BS_SUB=true;subscribe('bslip',false)}
+const BS_DEF={acct:'',name:'',phone:'',pan:'',city:'',dx:0,dy:0,sc:100,w:240,h:93,apitch:4.35,acx:7.6,acx2:152.6,fs:3};
+const bsSet=()=>({...BS_DEF,...((S.bslip||{})._set||{})});
+const BS_ROWS=7;
+function bsDepMap(){const m={};Object.entries(S.bslip||{}).forEach(([id,d])=>{if(id==='_set'||id==='_banks'||!d||d.deleted)return;(d.items||[]).forEach(x=>{if(x.k&&!String(x.k).startsWith('m|'))m[x.k]={id,date:d.date,st:d.st||'dep'}})});return m}
+function bsCheques(date){const o=[],dep=bsDepMap();
+  Object.values(S.bills).forEach(b=>{if(!b||b.deleted)return;
+    if(b.outcome==='delivered'&&b.payMode==='cheque'&&b.chq&&hvChk(b.id,b.doneAt)!=='bounced'&&(b.chq.date||'')===date&&!(bsMine()&&(b.doneBy||b.assignedTo)!==ME.id)){const ex=expForBill(b),k='b|'+b.id;
+      o.push({k,no:b.chq.no||'',bank:b.chq.bank||'',amt:r2(billAmt(b)-(ex?num(ex.total):0)),party:b.party||'',inv:b.inv||'',dep:dep[k]})}
+    (b.pays||[]).forEach(p=>{if(p.mode!=='cheque'||hvChk(b.id,p.at)==='bounced'||(bsMine()&&p.by!==ME.id))return;const cd=(p.chq&&p.chq.date)||isoOf(new Date(p.at));if(cd!==date)return;const k='p|'+b.id+'|'+p.at;
+      o.push({k,no:(p.chq&&p.chq.no)||p.ref||'',bank:(p.chq&&p.chq.bank)||'',amt:num(p.amt),party:b.party||'',inv:b.inv||'',dep:dep[k]})})});
+  return o.sort((a,b)=>String(a.party).localeCompare(String(b.party)))}
+/* रक्कम शब्दांत (भारतीय पद्धत: लाख, कोटी) */
+function inWords(n){n=Math.round(num(n)*100)/100;const A=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],B=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const two=x=>x<20?A[x]:B[Math.floor(x/10)]+(x%10?' '+A[x%10]:''),three=x=>(x>=100?A[Math.floor(x/100)]+' Hundred'+(x%100?' ':''):'')+(x%100?two(x%100):'');
+  const w=x=>{if(!x)return 'Zero';let s='';const cr=Math.floor(x/1e7);x%=1e7;const lk=Math.floor(x/1e5);x%=1e5;const th=Math.floor(x/1e3);x%=1e3;
+    if(cr)s+=w(cr)+' Crore ';if(lk)s+=two(lk)+' Lakh ';if(th)s+=two(th)+' Thousand ';if(x)s+=three(x);return s.trim()};
+  const r=Math.floor(n),p=Math.round((n-r)*100);return 'Rupees '+w(r)+(p?' and '+two(p)+' Paise':'')+' Only'}
+/* स्लिपवरच्या जागा (मिमी, स्लिपच्या डाव्या-वरच्या कोपऱ्यापासून) — फोटो मोजून ठरवल्या; सेटिंगमध्ये सरकवता येतात */
+const BSL={dateL:[47.4,13.9],dateR:[191.0,15.3],dpitch:4.95,tickCash:[122.3,11.7],tickChq:[122.3,13.6],contact:[96.4,23.7],pan:[96.4,30.4],bpitch:4.78,acctY:[20.0,24.3],
+  nameL:[20,37.6],nameR:[110,36.4],rowL:44.7,rhL:3.95,rowR:46.7,rhR:3.84,cL:{det:6,no:46.8,amt:85.5},cR:{bank:97.2,city:137.4,no:151,cnt:191,amt:227.5},
+  totL:73.6,wordsL:[25.5,77.2],others:75.4,totR:80.2,wordsR:[117,76.3]};
+function bsSlipEl(sl,o){const s1=bsSet(),S0=o&&o.demo?{...s1,acct:s1.acct||'50100123456789',name:s1.name||'SM FOODS',phone:s1.phone||'9876543210',pan:s1.pan||'ABCDE1234F'}:s1,f=num(S0.fs)||3,cv=o&&o.test;
+  const T0=(x,y,t,ex)=>h('div',{style:'position:absolute;left:'+x+'mm;top:'+(y-f*.45)+'mm;font-size:'+f+'mm;line-height:1;white-space:nowrap;'+(ex||'')},t);
+  const R0=(xr,y,t)=>h('div',{style:'position:absolute;right:'+(num(S0.w)-xr)+'mm;top:'+(y-f*.45)+'mm;font-size:'+f+'mm;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums'},t);
+  const box=(x0,y,pitch,str)=>String(str||'').split('').map((ch,i)=>T0(x0+pitch*i+pitch/2-f*.28,y,ch));
+  const dd=(sl.date||'').split('-'),dstr=dd.length===3?dd[2]+dd[1]+dd[0]:'';
+  const kids=[];const add=x=>Array.isArray(x)?x.forEach(add):x&&kids.push(x);
+  add(box(BSL.dateL[0],BSL.dateL[1],BSL.dpitch,dstr));add(box(BSL.dateR[0],BSL.dateR[1],BSL.dpitch,dstr));
+  add(box(num(S0.acx),BSL.acctY[0],num(S0.apitch),S0.acct));add(box(num(S0.acx2),BSL.acctY[1],num(S0.apitch),S0.acct));
+  add(box(BSL.contact[0],BSL.contact[1],BSL.bpitch,S0.phone));
+  if(sl.kind==='cash'&&num(sl.total)>49999||S0.pan&&sl.kind==='cash')add(box(BSL.pan[0],BSL.pan[1],BSL.bpitch,String(S0.pan||'').toUpperCase()));
+  add(T0(BSL.nameL[0],BSL.nameL[1],S0.name));add(T0(BSL.nameR[0],BSL.nameR[1],S0.name));
+  add(T0(sl.kind==='cash'?BSL.tickCash[0]:BSL.tickChq[0],sl.kind==='cash'?BSL.tickCash[1]:BSL.tickChq[1],'✓','font-weight:700'));
+  const cut=(t,mm)=>{t=String(t||'');const m=Math.floor(mm/(f*.5));return t.length>m?t.slice(0,m-1)+'…':t};
+  if(sl.kind==='cash'){const D=[500,200,100,50,20,10];
+    D.forEach((d,i)=>{const c=num((sl.notes||{})[d]);if(!c)return;const yR=BSL.rowR+i*BSL.rhR+BSL.rhR/2,yL=BSL.rowL+i*BSL.rhL+BSL.rhL/2;
+      add(T0(BSL.cR.cnt-f*.6,yR,String(c)));add(R0(BSL.cR.amt,yR,fmtAmt(c*d)));add(T0(BSL.cL.det,yL,'Cash '+d+' × '+c));add(R0(BSL.cL.amt,yL,fmtAmt(c*d)))});
+    if(num(sl.others)){add(R0(BSL.cR.amt,BSL.others,fmtAmt(sl.others)));add(T0(BSL.cL.det,BSL.rowL+6*BSL.rhL+BSL.rhL/2,'Cash (others)'));add(R0(BSL.cL.amt,BSL.rowL+6*BSL.rhL+BSL.rhL/2,fmtAmt(sl.others)))}}
+  else(sl.items||[]).slice(0,BS_ROWS).forEach((x,i)=>{const yR=BSL.rowR+i*BSL.rhR+BSL.rhR/2,yL=BSL.rowL+i*BSL.rhL+BSL.rhL/2;
+    add(T0(BSL.cR.bank,yR,cut(x.bank,39)));add(T0(BSL.cR.city,yR,cut(x.city,13)));add(T0(BSL.cR.no,yR,cut(x.no,23)));add(R0(BSL.cR.amt,yR,fmtAmt(x.amt)));
+    add(T0(BSL.cL.det,yL,cut((x.party||'')+(x.bank?' · '+x.bank:''),40)));add(T0(BSL.cL.no,yL,cut(x.no,16)));add(R0(BSL.cL.amt,yL,fmtAmt(x.amt)))});
+  add(R0(BSL.cL.amt,BSL.totL,fmtAmt(sl.total)));add(R0(BSL.cR.amt,BSL.totR,fmtAmt(sl.total)));
+  const wd=inWords(sl.total),fw=f*.82;add(h('div',{style:'position:absolute;left:'+BSL.wordsL[0]+'mm;top:'+(BSL.wordsL[1]-fw*.6)+'mm;width:60mm;font-size:'+fw+'mm;line-height:1.15'},wd));
+  add(h('div',{style:'position:absolute;left:'+BSL.wordsR[0]+'mm;top:'+(BSL.wordsR[1]-fw*.6)+'mm;width:58mm;font-size:'+fw+'mm;line-height:1.15'},wd));
+  if(cv){/* चाचणीसाठी स्लिपची बाह्यरेषा आणि टेबलच्या रेषा */
+    const ln=(x,y,w,h0)=>kids.push(h('div',{style:'position:absolute;left:'+x+'mm;top:'+y+'mm;width:'+w+'mm;height:'+h0+'mm;border:0.2mm solid #9ab'}));
+    ln(0,0,num(S0.w),num(S0.h));ln(92.8,0,0,num(S0.h));ln(5.4,BSL.rowL,80.7,BSL.rhL*BS_ROWS);ln(96.4,BSL.rowR,131.9,BSL.rhR*BS_ROWS);
+    for(let i=1;i<BS_ROWS;i++){ln(5.4,BSL.rowL+i*BSL.rhL,80.7,0);ln(96.4,BSL.rowR+i*BSL.rhR,131.9,0)}
+    ln(BSL.dateL[0],BSL.dateL[1]-2.4,BSL.dpitch*8,4.8);ln(BSL.dateR[0],BSL.dateR[1]-2.4,BSL.dpitch*8,4.8);ln(BSL.contact[0],BSL.contact[1]-2.2,BSL.bpitch*10,4.4)}
+  return h('div',{class:'bslip',style:'position:relative;width:'+S0.w+'mm;height:'+S0.h+'mm;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;page-break-after:always;break-after:page'},
+    h('div',{style:'position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;transform:translate('+num(S0.dx)+'mm,'+num(S0.dy)+'mm) scale('+(num(S0.sc)||100)/100+')'},kids))}
+const fmtAmt=v=>{const n=r2(num(v));return n.toLocaleString('en-IN',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})};
+function bsPrint(slips,o){const S0=bsSet();const old=document.getElementById('hvPrint');old&&old.remove();document.querySelectorAll('#pgst').forEach(x=>x.remove());
+  const stl=document.createElement('style');stl.id='pgst';stl.textContent='@page{size:'+(o&&o.a4?'A4 landscape':S0.w+'mm '+S0.h+'mm')+';margin:0}';document.head.append(stl);
+  const el=h('div',null,slips.map(sl=>bsSlipEl(sl,o)));const last=el.lastChild;if(last){last.style.pageBreakAfter='auto';last.style.breakAfter='auto'}
+  el.id='hvPrint';document.body.append(el);const cl=()=>{el.remove();stl.remove();window.removeEventListener('afterprint',cl)};window.addEventListener('afterprint',cl);setTimeout(()=>{try{window.print()}catch(e){}},80)}
+function bsSplit(rows,date){const out=[];for(let i=0;i<rows.length;i+=BS_ROWS){const it=rows.slice(i,i+BS_ROWS);out.push({kind:'chq',date,items:it,total:r2(it.reduce((a,x)=>a+num(x.amt),0))})}return out}
+function bankSlipSheet(prev){if(!canBs())return;bsSub();const S0=bsSet();
+  const st=prev&&(prev.rows||prev.fresh)?prev:{tab:'chq',bank:'hdfc',date:today(),rows:null,sel:new Set(),cash:{date:today(),notes:{},others:''},busy:false};if(st.bank!=='hdfc'&&!bkById(st.bank))st.bank='hdfc';
+  const cityOf=()=>{const tp=bkById(st.bank);return (tp&&tp.city)||S0.city||''};
+  const load=()=>{st.rows=bsCheques(st.date).map(x=>({...x,city:cityOf()}));st.sel=new Set(st.rows.filter(x=>!x.dep).map(x=>x.k))};if(!st.rows)load();
+  openSheet('🏦 '+T('बँक जमा स्लिप (HDFC)','Bank deposit slip (HDFC)'),(b,f,draw)=>{
+    const BL=bsBanks();if(BL.length)b.append(h('div',null,h('b',{class:'small'},T('बँक','Bank')),h('div',{class:'chips'},[['hdfc','HDFC'],...BL.map(x=>[x.id,x.name])].map(([k,l])=>h('button',{class:'chip',id:'bsb_'+k,'aria-pressed':String(st.bank===k),onclick:()=>{st.bank=k;draw()}},'🏦 '+l)))));
+    if(st.bank==='hdfc'&&(!S0.acct||!S0.name))b.append(h('div',{class:'card flat',style:'border-color:var(--warn)'},'⚠ '+T('आधी सेटिंग्ज → "🏦 बँक स्लिप" मध्ये खाते नंबर आणि नाव भरा.','First fill account number and name in Settings → "🏦 Bank slip".')));
+    b.append(h('div',{class:'chips'},[['chq','🧾 '+T('चेक स्लिप','Cheque slip')],['cash','💵 '+T('कॅश स्लिप','Cash slip')],['next','📅 '+T('पुढचे चेक','Upcoming')],['hist','📜 '+T('स्लिपा (तयार / भरलेल्या)','Slips (ready / deposited)')+(bsReadyList().length?' · 📌'+bsReadyList().length:'')]].map(([k,l])=>h('button',{class:'chip',id:'bs_t'+k,'aria-pressed':String(st.tab===k),onclick:()=>{st.tab=k;draw()}},l))));
+    if(st.tab==='chq'){const rows=st.rows.filter(x=>st.sel.has(x.k)),tot=r2(rows.reduce((a,x)=>a+num(x.amt),0)),nr=rowsOf(st.bank),ns=Math.ceil(rows.length/nr);
+      b.append(h('label',{class:'f'},T('चेकवरची तारीख','Cheque date'),h('input',{type:'date',id:'bs_date',value:st.date,onchange:e=>{st.date=e.target.value;load();draw()}})),
+        h('div',{class:'small muted'},T('या तारखेचे सगळे चेक आपोआप येतात. आधी बँकेत भरलेले (🏦) आपोआप वगळले जातात. रक्कम, बँक, शहर इथे बदलता येतात.','All cheques dated this day come automatically. Ones already deposited (🏦) are left out. Amount, bank and city can be edited here.')),
+        st.rows.length?h('div',{class:'tw'},h('table',null,h('thead',null,h('tr',null,h('th',null,h('input',{type:'checkbox',id:'bs_all',checked:st.rows.length&&st.rows.every(x=>st.sel.has(x.k)),onchange:e=>{st.rows.forEach(x=>e.target.checked?st.sel.add(x.k):st.sel.delete(x.k));draw()}})),h('th',null,T('दुकान','Shop')),h('th',null,T('चेक नं.','Cheque no.')),h('th',null,T('बँक व शाखा','Bank & branch')),h('th',null,T('शहर','City')),h('th',{class:'r'},'₹'))),
+          h('tbody',null,st.rows.map(x=>h('tr',{style:x.dep?'opacity:.55':''},h('td',null,h('input',{type:'checkbox',id:'bsr_'+idSafe(x.k),checked:st.sel.has(x.k),onchange:e=>{e.target.checked?st.sel.add(x.k):st.sel.delete(x.k);draw()}})),
+            h('td',null,x.party,h('div',{class:'small muted'},(x.inv?'#'+x.inv:'')+(x.dep?(x.dep.st==='ready'?' · 📌 '+T('स्लिप तयार ','slip ready '):' · 🏦 '+T('भरला ','deposited '))+fmtD(x.dep.date):''))),
+            h('td',null,h('input',{value:x.no,style:'width:90px',oninput:e=>x.no=e.target.value})),h('td',null,h('input',{value:x.bank,style:'width:130px',oninput:e=>x.bank=e.target.value})),
+            h('td',null,h('input',{value:x.city,style:'width:80px',oninput:e=>x.city=e.target.value})),h('td',{class:'r'},h('input',{type:'number',value:x.amt,style:'width:90px;text-align:right',oninput:e=>{x.amt=num(e.target.value);const t=document.getElementById('bs_tot');if(t)t.textContent=inr(r2(st.rows.filter(y=>st.sel.has(y.k)).reduce((a,y)=>a+num(y.amt),0)))}}))))))):h('div',{class:'empty'},T('या तारखेचा एकही चेक नाही','No cheques for this date')),
+        h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},h('button',{class:'btn sm',id:'bs_addm',onclick:()=>{const k='m|'+Date.now();st.rows.push({k,no:'',bank:'',city:cityOf(),amt:0,party:T('हाताने','Manual'),inv:''});st.sel.add(k);draw()}},'➕ '+T('हाताने चेक जोडा','Add cheque manually')),
+          canScan()?scanBtn(r=>{const k='m|'+Date.now();st.rows.push({k,no:r.no||'',bank:r.bank||'',city:cityOf(),amt:0,party:T('स्कॅन','Scanned'),inv:''});st.sel.add(k);draw()},'bs_scan'):'',h('button',{class:'btn sm',id:'bs_xl',onclick:()=>bsExcel(st,draw)},'📥 '+T('Excel मधून चेक','Cheques from Excel')),h('button',{class:'btn sm',id:'bs_xls',onclick:()=>bsXSample()},'⬇ '+T('नमुना Excel','Sample Excel'))),
+        h('div',{class:'card flat'},h('b',null,rows.length+T(' चेक · एकूण ',' cheques · total '),h('span',{id:'bs_tot'},inr(tot))),h('div',{class:'small muted'},ns>1?ns+T(' स्लिप लागतील (एका स्लिपवर ',' slips needed (')+nr+T(' चेक)',' cheques per slip)'):T('एक स्लिप','One slip'))));
+      f.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')),
+        h('button',{class:'btn',id:'bs_print',disabled:!rows.length,onclick:()=>bsPrintB(st.bank,bsSplitB(st.bank,rows,st.date))},'🖨 '+T('प्रिंट','Print')+(ns>1?' ('+ns+')':'')),
+        h('button',{class:'btn',id:'bs_ready',disabled:!rows.length||st.busy,onclick:async()=>{if(rows.some(x=>!(num(x.amt)>0)||!String(x.no).trim())){toast(T('प्रत्येक चेकचा नंबर आणि रक्कम हवी','Each cheque needs a number and amount'),true);return}
+          st.busy=true;draw();const bk=bkById(st.bank);const ok=await wr('bslip','bs'+Date.now().toString(36),{st:'ready',bank:st.bank,bankName:bk?bk.name:'HDFC',kind:'chq',date:st.date,items:rows.map(x=>({k:x.k,no:String(x.no),bank:x.bank,city:x.city,amt:num(x.amt),party:x.party,inv:x.inv})),total:tot,slips:ns,by:ME.id,byName:ME.name,at:Date.now()},T('स्लिप तयार','Slip ready'));
+          st.busy=false;if(ok){toast(T('📌 स्लिप तयार ठेवली. बँकेत भरल्यावर "स्लिपा" मध्ये "बँकेत भरली" दाबा.','📌 Slip kept ready. After depositing press "Deposited" in Slips.'));setTimeout(()=>{load();draw()},400)}else draw()}},'📌 '+T('तयार ठेवा','Keep ready')),
+        h('button',{class:'btn primary',id:'bs_save',disabled:!rows.length||st.busy,onclick:async()=>{if(rows.some(x=>!(num(x.amt)>0)||!String(x.no).trim())){toast(T('प्रत्येक चेकचा नंबर आणि रक्कम हवी','Each cheque needs a number and amount'),true);return}
+          st.busy=true;draw();const id='bs'+Date.now().toString(36);const bk=bkById(st.bank);const ok=await wr('bslip',id,{st:'dep',depAt:Date.now(),bank:st.bank,bankName:bk?bk.name:'HDFC',kind:'chq',date:st.date,items:rows.map(x=>({k:x.k,no:String(x.no),bank:x.bank,city:x.city,amt:num(x.amt),party:x.party,inv:x.inv})),total:tot,slips:ns,by:ME.id,byName:ME.name,at:Date.now()},T('बँक स्लिप','Bank slip'));
+          st.busy=false;if(ok){toast(T('बँकेत भरल्याची नोंद झाली ✅','Recorded as deposited ✅'));setTimeout(()=>{load();draw()},400)}else draw()}},'🏦 '+T('बँकेत भरल्याची नोंद','Mark deposited')))}
+    else if(st.tab==='cash'){const c=st.cash,D=[500,200,100,50,20,10],tot=r2(D.reduce((a,d)=>a+d*num(c.notes[d]),0)+num(c.others));
+      b.append(h('label',{class:'f'},T('तारीख','Date'),h('input',{type:'date',id:'bs_cdate',value:c.date,onchange:e=>c.date=e.target.value})),
+        h('div',{class:'tw'},h('table',null,h('tbody',null,D.map(d=>h('tr',null,h('td',null,h('b',null,d+' ×')),h('td',null,h('input',{type:'number',id:'bsn_'+d,min:0,value:c.notes[d]||'',style:'width:90px',oninput:e=>{c.notes[d]=num(e.target.value);draw()}})),h('td',{class:'r'},inr(d*num(c.notes[d]))))),
+          h('tr',null,h('td',null,T('इतर (नाणी वगैरे)','Others (coins etc.)')),h('td',null,h('input',{type:'number',id:'bsn_o',value:c.others,style:'width:90px',oninput:e=>{c.others=e.target.value;draw()}})),h('td',{class:'r'},inr(num(c.others))))))),
+        h('div',{class:'card flat'},h('b',null,T('एकूण: ','Total: ')+inr(tot)),h('div',{class:'small muted'},inWords(tot)),tot>49999&&!S0.pan?h('div',{class:'small',style:'color:var(--bad)'},'⚠ '+T('₹49,999 पेक्षा जास्त कॅश — PAN लागतो. सेटिंग्जमध्ये PAN भरा.','Cash above ₹49,999 needs PAN. Fill PAN in Settings.')):''));
+      const sl={kind:'cash',date:c.date,notes:{...c.notes},others:num(c.others),total:tot};
+      f.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')),h('button',{class:'btn',id:'bs_cprint',disabled:!(tot>0),onclick:()=>bsPrintB(st.bank,[sl])},'🖨 '+T('प्रिंट','Print')),
+        h('button',{class:'btn primary',id:'bs_csave',disabled:!(tot>0)||st.busy,onclick:async()=>{st.busy=true;draw();const bk=bkById(st.bank);const ok=await wr('bslip','bs'+Date.now().toString(36),{...sl,bank:st.bank,bankName:bk?bk.name:'HDFC',by:ME.id,byName:ME.name,at:Date.now()},T('कॅश स्लिप','Cash slip'));st.busy=false;if(ok){toast(T('नोंद झाली ✅','Recorded ✅'));st.cash={date:today(),notes:{},others:''}}draw()}},'🏦 '+T('बँकेत भरल्याची नोंद','Mark deposited')))}
+    else if(st.tab==='next'){const U=bsUpcoming(31);
+      b.append(bsTwoCols(d=>{st.tab='chq';st.date=d;load();draw()}),h('h3',null,'📅 '+T('पुढच्या 30 दिवसांचे चेक','Cheques in the next 30 days')),
+        U.length?h('div',{class:'tw'},h('table',null,h('thead',null,h('tr',null,h('th',null,T('तारीख','Date')),h('th',null,T('चेक','Cheques')),h('th',{class:'r'},'₹'),h('th',null,T('स्थिती','Status')),h('th',null,''))),
+          h('tbody',null,U.map(u=>h('tr',null,h('td',null,fmtD(u.d)+(u.d===today()?' ('+T('आज','today')+')':'')),h('td',null,String(u.n)),h('td',{class:'r'},inr(u.tot)),
+            h('td',null,(u.pend?'⏳ '+u.pend+' ':'')+(u.ready?'📌 '+u.ready+' ':'')+(u.dep?'🏦 '+u.dep:'')),h('td',null,u.pend?h('button',{class:'btn sm primary',onclick:()=>{st.tab='chq';st.date=u.d;load();draw()}},T('स्लिप','Slip')):'')))))):h('div',{class:'empty'},T('पुढच्या 30 दिवसांत चेक नाहीत','No cheques in the next 30 days')));
+      f.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')))}
+    else{const L=Object.entries(S.bslip||{}).filter(([id,d])=>id!=='_set'&&id!=='_banks'&&d&&!d.deleted).map(([id,d])=>({id,...d})).sort((a,b)=>(a.st==='ready'?0:1)-(b.st==='ready'?0:1)||(b.at||0)-(a.at||0)).filter(d=>isAdm()||d.by===ME.id).slice(0,100);
+      b.append(L.length?h('div',{style:'display:flex;flex-direction:column;gap:8px'},L.map(d=>h('div',{class:'card flat'},h('div',{class:'row sb'},h('b',null,(d.kind==='cash'?'💵 ':'🧾 ')+fmtD(d.date)+' · '+inr(d.total)+' · '+(d.bankName||'HDFC')),h('span',{class:'small muted'},(d.byName||'')+' · '+fmtDT(d.at))),
+        d.kind==='cash'?h('div',{class:'small'},[500,200,100,50,20,10].filter(x=>num((d.notes||{})[x])).map(x=>x+'×'+d.notes[x]).join(', ')+(num(d.others)?' + '+inr(d.others):'')):h('div',{class:'small'},(d.items||[]).map(x=>x.party+' #'+x.no+' '+inr(x.amt)).join(' · ')),
+        d.st==='ready'?h('div',{class:'small',style:'color:var(--warn);font-weight:600'},'📌 '+T('तयार — अजून बँकेत भरली नाही','Ready — not deposited yet'),h('div',{style:'color:var(--bad)'},bsWarn(d))):'',
+        h('div',{class:'row',style:'margin-top:6px'},d.st==='ready'&&(isAdm()||d.by===ME.id)?h('button',{class:'btn sm primary',onclick:()=>bsMarkDep(d).then(()=>draw())},'🏦 '+T('बँकेत भरली','Deposited')):'',h('button',{class:'btn sm',onclick:()=>bsPrintB(d.bank||'hdfc',d.kind==='cash'?[d]:bsSplitB(d.bank||'hdfc',d.items||[],d.date))},'🖨 '+T('पुन्हा प्रिंट','Reprint')),
+          isMain()?h('button',{class:'btn sm bad',onclick:async()=>{if(!confirm(T('ही नोंद काढायची? त्यातले चेक पुन्हा "बाकी" दिसतील.','Remove this record? Its cheques will show as pending again.')))return;if(await del('bslip',d.id))draw()}},'🗑'):'')))):h('div',{class:'empty'},T('अजून नोंद नाही','No records yet')));
+      f.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')))}
+  })}
+function bsSetCard(){if(!isAdm())return null;bsSub();const s0=bsSet(),st={...s0},main=isMain();
+  const fld=(k,l,o)=>h('label',{class:'f'},l,h('input',{id:'bss_'+k,value:st[k]==null?'':st[k],disabled:!main,inputmode:o&&o.num?'decimal':undefined,oninput:e=>st[k]=o&&o.num?num(e.target.value):e.target.value}));
+  return h('div',{class:'card',id:'bs_card',style:'display:flex;flex-direction:column;gap:8px'},h('h3',null,'🏦 '+T('बँक स्लिप (HDFC) सेटिंग','Bank slip (HDFC) settings')),
+    h('div',{class:'small muted'},T('हे एकदाच भरा. स्लिपवर हेच आपोआप छापलं जाईल.','Fill once. This is printed on every slip.')),
+    h('div',{class:'fields'},fld('acct',T('खाते नंबर','Account number')),fld('name',T('खातेदाराचं नाव','Account name')),fld('phone',T('संपर्क नंबर','Contact no.')),fld('pan',T('PAN (मोठ्या कॅशसाठी)','PAN (for big cash)')),fld('city',T('चेकचं शहर (आपोआप)','Default cheque city'))),
+    h('b',{style:'margin-top:6px'},'📐 '+T('छपाई जुळवणे','Print alignment')),
+    h('div',{class:'small muted'},T('आधी "चाचणी प्रिंट" साध्या कागदावर काढा. तो कागद स्लिपवर ठेवून उजेडात पाहा. मजकूर उजवीकडे हवा तर X वाढवा, खाली हवा तर Y वाढवा (मिमी). लहान-मोठं हवं तर आकार % बदला.','First take a "Test print" on plain paper, hold it over the slip against light. To move text right increase X, to move down increase Y (mm). Change size % to shrink/grow.')),
+    h('div',{class:'fields'},fld('dx','X (मिमी) →',{num:1}),fld('dy','Y (मिमी) ↓',{num:1}),fld('sc',T('आकार %','Size %'),{num:1}),fld('fs',T('अक्षर (मिमी)','Font (mm)'),{num:1}),
+      fld('w',T('स्लिप लांबी (मिमी)','Slip width (mm)'),{num:1}),fld('h',T('स्लिप उंची (मिमी)','Slip height (mm)'),{num:1}),fld('acx',T('खाते नं. सुरुवात डावीकडे (मिमी)','Account start, left copy (mm)'),{num:1}),fld('acx2',T('खाते नं. सुरुवात बँक प्रत (मिमी)','Account start, bank copy (mm)'),{num:1}),fld('apitch',T('खाते नं. चौकट रुंदी (मिमी)','Account box width (mm)'),{num:1})),
+    h('div',{class:'row',style:'flex-wrap:wrap'},main?h('button',{class:'btn primary',id:'bss_save',onclick:async()=>{const d={};Object.keys(BS_DEF).forEach(k=>d[k]=st[k]);if(await wr('bslip','_set',d,T('बँक स्लिप सेटिंग','Bank slip settings')))toast(T('सेव्ह झालं ✅','Saved ✅'))}},T('सेव्ह करा','Save')):'',
+      h('button',{class:'btn',id:'bss_test',onclick:()=>bsPrint([bsSample()],{test:true,demo:true})},'📐 '+T('चाचणी प्रिंट (रेषांसह)','Test print (with lines)')),
+      h('button',{class:'btn',id:'bss_sample',onclick:()=>bsPrint([bsSample()],{demo:true})},'🧾 '+T('नमुना चेक स्लिप','Sample cheque slip')),
+      h('button',{class:'btn',id:'bss_csample',onclick:()=>bsPrint([{kind:'cash',date:today(),notes:{500:20,200:15,100:12,50:6,20:5,10:4},others:35,total:18335}],{demo:true})},'💵 '+T('नमुना कॅश स्लिप','Sample cash slip'))),
+    main?'':h('div',{class:'small muted'},T('बदल फक्त मुख्य ॲडमिन करू शकतो.','Only the main admin can change these.')),bsBanksCard())}
+function bsSample(){const it=[['Ram Stores','SBI Hadapsar','Pune','004512',12500],['Shiv Kirana','Bank of Maharashtra','Pune','118734',8350.5],['Om Traders','ICICI Kothrud','Pune','300219',25000],['Sai Mart','HDFC Baner','Pune','771045',4320],['Jay Bhavani','Axis Pimpri','Pune','560013',15675],['Balaji Stores','Kotak Wakad','Pune','224190',9900],['Ganesh General','SBI Chinchwad','Pune','889012',3210]].map((x,i)=>({k:'s'+i,party:x[0],bank:x[1],city:x[2],no:x[3],amt:x[4]}));
+  return {kind:'chq',date:today(),items:it,total:r2(it.reduce((a,x)=>a+x.amt,0))}}
+
+
+/* ================= 🏦 अनेक बँका: स्लिपचा फोटो अपलोड करून जागा "शिकवणे" + Excel मधून चेक ================= */
+const BKF=()=>[['date',T('तारीख','Date'),'box'],['acct',T('खाते नंबर','Account no.'),'box'],['name',T('खातेदाराचं नाव','Account name'),'pt'],['phone',T('संपर्क नंबर','Contact no.'),'box'],['pan','PAN','box'],
+  ['tickChq',T('✓ चेक खूण','✓ Cheque tick'),'pt'],['tickCash',T('✓ कॅश खूण','✓ Cash tick'),'pt'],
+  ['rBank',T('ओळ 1: बँक व शाखा','Row 1: bank & branch'),'row'],['rCity',T('ओळ 1: शहर','Row 1: city'),'row'],['rNo',T('ओळ 1: चेक नं.','Row 1: cheque no.'),'row'],['rParty',T('ओळ 1: दुकान / तपशील','Row 1: shop / details'),'row'],
+  ['rAmt',T('ओळ 1: रक्कम (उजवी कड)','Row 1: amount (right edge)'),'row'],['rCnt',T('ओळ 1: नोटा किती (500×)','Row 1: note count (500×)'),'row'],
+  ['others',T('इतर कॅश रक्कम (उजवी कड)','Others cash (right edge)'),'pt'],['total',T('एकूण रक्कम (उजवी कड)','Total (right edge)'),'pt'],['words',T('रक्कम शब्दांत','Amount in words'),'pt']];
+const bsBanks=()=>(((S.bslip||{})._banks||{}).list||[]);
+const bkById=id=>bsBanks().find(x=>x.id===id);
+const RIGHT_F=['rAmt','others','total'];
+function tplSlipEl(tp,sl,o){const s1=bsSet(),f=num(tp.fs)||3,W=num(tp.w)||200,H=num(tp.h)||90,F=tp.f||{},n=num(tp.n)||7,rh=num(tp.rh)||5;
+  const V0={acct:tp.acct||'',name:tp.holder||'',phone:tp.phone||'',pan:String(tp.pan||'').toUpperCase()};
+  if(o&&o.demo){V0.acct=V0.acct||'123456789012';V0.name=V0.name||'SM FOODS';V0.phone=V0.phone||'9876543210';V0.pan=V0.pan||'ABCDE1234F'}
+  const kids=[],P=k=>(F[k]&&F[k].p)||[];
+  const T0=(x,y,t,ex)=>kids.push(h('div',{style:'position:absolute;left:'+x+'mm;top:'+(y-f*.45)+'mm;font-size:'+f+'mm;line-height:1;white-space:nowrap;'+(ex||'')},t));
+  const R0=(xr,y,t)=>kids.push(h('div',{style:'position:absolute;right:'+(W-xr)+'mm;top:'+(y-f*.45)+'mm;font-size:'+f+'mm;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums'},t));
+  const put=(k,val)=>{if(!val)return;const pi=num((F[k]||{}).pitch);P(k).forEach(p=>{if(pi>0)String(val).split('').forEach((ch,i)=>T0(p.x+pi*i+pi/2-f*.28,p.y,ch));else T0(p.x,p.y,val)})};
+  const dd=(sl.date||'').split('-');put('date',num((F.date||{}).pitch)>0?(dd.length===3?dd[2]+dd[1]+dd[0]:''):(dd.length===3?dd[2]+'/'+dd[1]+'/'+dd[0]:''));
+  put('acct',V0.acct);put('name',V0.name);put('phone',V0.phone);if(sl.kind==='cash'&&(num(sl.total)>49999||V0.pan))put('pan',V0.pan);
+  P(sl.kind==='cash'?'tickCash':'tickChq').forEach(p=>T0(p.x,p.y,'✓','font-weight:700'));
+  const rowY=(p,i)=>p.y+i*rh,cut=(t,mm)=>{t=String(t||'');const m=Math.floor(mm/(f*.5));return mm&&t.length>m?t.slice(0,m-1)+'…':t},wid=k=>num((F[k]||{}).w)||40;
+  if(sl.kind==='cash'){[500,200,100,50,20,10].forEach((d,i)=>{const c=num((sl.notes||{})[d]);if(!c||i>=n)return;P('rCnt').forEach(p=>T0(p.x,rowY(p,i),String(c)));P('rAmt').forEach(p=>R0(p.x,rowY(p,i),fmtAmt(c*d)));P('rParty').forEach(p=>T0(p.x,rowY(p,i),'Cash '+d+' × '+c))});
+    if(num(sl.others))P('others').forEach(p=>R0(p.x,p.y,fmtAmt(sl.others)))}
+  else(sl.items||[]).slice(0,n).forEach((x,i)=>{P('rBank').forEach(p=>T0(p.x,rowY(p,i),cut(x.bank,wid('rBank'))));P('rCity').forEach(p=>T0(p.x,rowY(p,i),cut(x.city,wid('rCity'))));P('rNo').forEach(p=>T0(p.x,rowY(p,i),cut(x.no,wid('rNo'))));
+    P('rParty').forEach(p=>T0(p.x,rowY(p,i),cut((x.party||'')+(x.bank&&!P('rBank').length?' · '+x.bank:''),wid('rParty'))));P('rAmt').forEach(p=>R0(p.x,rowY(p,i),fmtAmt(x.amt)))});
+  P('total').forEach(p=>R0(p.x,p.y,fmtAmt(sl.total)));const fw=f*.82;P('words').forEach(p=>kids.push(h('div',{style:'position:absolute;left:'+p.x+'mm;top:'+(p.y-fw*.6)+'mm;width:'+wid('words')+'mm;font-size:'+fw+'mm;line-height:1.15'},inWords(sl.total))));
+  return h('div',{class:'bslip',style:'position:relative;width:'+W+'mm;height:'+H+'mm;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;page-break-after:always;break-after:page'},
+    h('div',{style:'position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;transform:translate('+num(tp.dx)+'mm,'+num(tp.dy)+'mm) scale('+(num(tp.sc)||100)/100+')'},kids))}
+function slipFor(bank,sl,o){const tp=bank&&bank!=='hdfc'?bkById(bank):null;return tp?tplSlipEl(tp,sl,o):bsSlipEl(sl,o)}
+function bsPrintB(bank,slips,o){const tp=bank&&bank!=='hdfc'?bkById(bank):null;if(!tp)return bsPrint(slips,o);
+  const old=document.getElementById('hvPrint');old&&old.remove();document.querySelectorAll('#pgst').forEach(x=>x.remove());
+  const stl=document.createElement('style');stl.id='pgst';stl.textContent='@page{size:'+num(tp.w)+'mm '+num(tp.h)+'mm;margin:0}';document.head.append(stl);
+  const el=h('div',null,slips.map(sl=>tplSlipEl(tp,sl,o)));const last=el.lastChild;if(last){last.style.pageBreakAfter='auto';last.style.breakAfter='auto'}
+  el.id='hvPrint';document.body.append(el);const cl=()=>{el.remove();stl.remove();window.removeEventListener('afterprint',cl)};window.addEventListener('afterprint',cl);setTimeout(()=>{try{window.print()}catch(e){}},80)}
+const rowsOf=bank=>{const tp=bank&&bank!=='hdfc'?bkById(bank):null;return tp?Math.max(1,num(tp.n)||7):BS_ROWS};
+function bsSplitB(bank,rows,date){const n=rowsOf(bank),out=[];for(let i=0;i<rows.length;i+=n){const it=rows.slice(i,i+n);out.push({kind:'chq',date,items:it,total:r2(it.reduce((a,x)=>a+num(x.amt),0))})}return out}
+async function bsSaveBanks(list){return wr('bslip','_banks',{list},T('बँका','Banks'))}
+/* बँक जोडा / शिकवा */
+function bankTeach(id){if(!isMain())return;bsSub();const cur=bkById(id);
+  const tp=cur?JSON.parse(JSON.stringify(cur)):{id:'bk'+Date.now().toString(36),name:'',acct:'',holder:bsSet().name||'',phone:bsSet().phone||'',pan:bsSet().pan||'',city:bsSet().city||'',w:200,h:90,dx:0,dy:0,sc:100,fs:3,n:7,rh:5,img:'',f:{}};
+  const st={fk:'date',busy:false,prev:true,mode:'add'};
+  openSheet('🏦 '+(cur?T('बँक बदला: ','Edit bank: ')+cur.name:T('नवीन बँक स्लिप','New bank slip')),(b,f,draw)=>{
+    const fd=k=>tp.f[k]=tp.f[k]||{p:[]};const inp=(k,l,o)=>h('label',{class:'f'},l,h('input',{id:'bt_'+k,value:tp[k]==null?'':tp[k],inputmode:o&&o.num?'decimal':undefined,oninput:e=>{tp[k]=o&&o.num?num(e.target.value):e.target.value;if(o&&o.redraw)draw()}}));
+    b.append(h('div',{class:'fields'},inp('name',T('बँकेचं नाव','Bank name')),inp('acct',T('खाते नंबर','Account no.')),inp('holder',T('खातेदाराचं नाव','Account name')),inp('phone',T('संपर्क नंबर','Contact no.')),inp('pan','PAN'),inp('city',T('चेकचं शहर','Cheque city')),
+        inp('w',T('स्लिप लांबी (मिमी)','Slip width (mm)'),{num:1}),inp('h',T('स्लिप उंची (मिमी)','Slip height (mm)'),{num:1}),inp('n',T('चेक ओळी किती','Cheque rows'),{num:1}),inp('rh',T('ओळ उंची (मिमी)','Row height (mm)'),{num:1}),inp('fs',T('अक्षर (मिमी)','Font (mm)'),{num:1}),
+        inp('dx','X (मिमी) →',{num:1}),inp('dy','Y (मिमी) ↓',{num:1}),inp('sc',T('आकार %','Size %'),{num:1})),
+      h('label',{class:'f'},'📷 '+T('रिकाम्या स्लिपचा सरळ फोटो / स्कॅन (कडा कापून)','Straight photo / scan of an empty slip (cropped to its edges)'),h('input',{type:'file',id:'bt_img',accept:'image/*',onchange:async e=>{const fl=e.target.files[0];if(!fl||!assetsApi)return;st.busy=true;draw();
+        try{const bl=await shrink(fl);const r=await assetsApi.upload(bl,{type:'image/jpeg'});tp.img=r.id;toast(T('फोटो जोडला','Photo added'))}catch(err){toast(T('फोटो जोडता आला नाही','Could not add photo'),true)}st.busy=false;draw()}})),
+      st.busy?h('div',{class:'small muted'},T('फोटो जोडत आहे…','Adding photo…')):'');
+    if(tp.img){const cf=BKF().find(x=>x[0]===st.fk),fdat=fd(st.fk);
+      b.append(h('b',null,'👆 '+T('काय शिकवायचं ते निवडा, मग फोटोवर त्या जागी टॅप करा','Pick a field, then tap its place on the photo')),
+        h('div',{class:'chips'},BKF().map(([k,l])=>h('button',{class:'chip',id:'btf_'+k,'aria-pressed':String(st.fk===k),onclick:()=>{st.fk=k;draw()}},((tp.f[k]&&tp.f[k].p||[]).length?'✓ ':'')+l))),
+        h('div',{class:'small muted'},cf[2]==='box'?T('चौकटी असतील तर पहिल्या चौकटीच्या डाव्या कडेवर टॅप करा आणि चौकट रुंदी (मिमी) भरा. चौकटी नसतील तर रुंदी 0 ठेवा.','For boxes tap the left edge of the first box and fill the box width (mm). No boxes: keep width 0.'):
+          cf[2]==='row'?T('पहिल्या ओळीत त्या कॉलमच्या सुरुवातीला टॅप करा (रकमेसाठी कॉलमच्या उजव्या कडेला). खालच्या ओळी "ओळ उंची" ने आपोआप.','Tap the start of this column in the first row (right edge for amount). Lower rows follow the row height.'):
+          RIGHT_F.includes(st.fk)?T('रकमेसाठी चौकटीच्या उजव्या कडेला टॅप करा.','For amounts tap the right edge of the box.'):T('मजकूर जिथून सुरू व्हावा तिथे टॅप करा.','Tap where the text should start.')),
+        h('div',{class:'row',style:'flex-wrap:wrap'},h('span',{class:'small'},T('जागा: ','Places: ')+(fdat.p.length||0)+' '),
+          h('button',{class:'btn sm',id:'bt_mode','aria-pressed':String(st.mode==='add'),onclick:()=>{st.mode=st.mode==='add'?'set':'add';draw()}},st.mode==='add'?T('➕ टॅप = नवी जागा (दुसरी प्रत)','➕ Tap adds a place (2nd copy)'):T('↺ टॅप = जागा बदला','↺ Tap replaces place')),
+          h('button',{class:'btn sm bad',id:'bt_clr',onclick:()=>{fdat.p=[];draw()}},'🗑 '+T('या जागा काढा','Clear places')),
+          cf[2]==='box'||cf[2]==='row'||st.fk==='words'?h('label',{class:'row',style:'gap:4px'},cf[2]==='box'?T('चौकट रुंदी','Box width'):T('जागा रुंदी','Width'),h('input',{type:'number',id:'bt_pw',style:'width:70px',value:cf[2]==='box'?(fdat.pitch||0):(fdat.w||40),oninput:e=>{if(cf[2]==='box')fdat.pitch=num(e.target.value);else fdat.w=num(e.target.value)}}),'mm'):'',
+          ['rBank','rCity','rNo','rParty','rAmt','rCnt'].includes(st.fk)&&fdat.p.length?h('button',{class:'btn sm',id:'bt_last',onclick:()=>{st.mode='last';draw()}},'📏 '+T('शेवटच्या ओळीवर टॅप करून ओळ उंची ठरवा','Tap the last row to set row height')):'',
+          h('label',{class:'row',style:'gap:4px'},h('input',{type:'checkbox',id:'bt_pv',checked:st.prev,onchange:e=>{st.prev=e.target.checked;draw()}}),T('नमुना झलक','Preview'))));
+      const box=h('div',{id:'bt_canvas',style:'position:relative;width:100%;border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:crosshair;touch-action:manipulation'});
+      const img=h('img',{src:window.__blob(tp.img),alt:'slip',style:'display:block;width:100%;user-select:none;-webkit-user-drag:none'});box.append(img);
+      img.onload=()=>{const k=box.clientWidth/(num(tp.w)*96/25.4);
+        Object.entries(tp.f).forEach(([fk,v])=>(v.p||[]).forEach(p=>box.append(h('div',{style:'position:absolute;left:'+(p.x/num(tp.w)*100)+'%;top:'+(p.y/num(tp.h)*100)+'%;width:9px;height:9px;margin:-4px 0 0 -4px;border-radius:50%;background:'+(fk===st.fk?'#e11d48':'#2563eb')+';box-shadow:0 0 0 2px #fff;pointer-events:none'}))));
+        if(st.prev){const pv=tplSlipEl(tp,bsSample(),{demo:true});pv.style.position='absolute';pv.style.left='0';pv.style.top='0';pv.style.transformOrigin='0 0';pv.style.transform='scale('+k+')';pv.style.color='#d00';pv.style.pointerEvents='none';pv.style.opacity='.85';box.append(pv)}};
+      box.onclick=e=>{const r=img.getBoundingClientRect();const x=r2((e.clientX-r.left)/r.width*num(tp.w)),y=r2((e.clientY-r.top)/r.height*num(tp.h));
+        if(st.mode==='last'){const p0=fdat.p[0];if(p0&&num(tp.n)>1&&y>p0.y){tp.rh=r2((y-p0.y)/(num(tp.n)-1));toast(T('ओळ उंची: ','Row height: ')+tp.rh+' mm')}st.mode='add';draw();return}
+        if(st.mode==='set'||!fdat.p.length)fdat.p=[{x,y}];else fdat.p.push({x,y});draw()};
+      b.append(box)}
+    else b.append(h('div',{class:'card flat'},T('आधी रिकाम्या स्लिपचा फोटो जोडा. फोटो स्लिपच्या कडांपर्यंत कापलेला आणि सरळ असावा. लांबी-उंची मिमी मध्ये वर अचूक भरा.','First add a photo of the empty slip, straight and cropped to its edges. Enter its exact width and height in mm above.')));
+    f.append(h('button',{class:'btn',onclick:closeSheet},T('बंद','Close')),
+      cur?h('button',{class:'btn bad',id:'bt_del',onclick:async()=>{if(!confirm(T('ही बँक काढायची?','Remove this bank?')))return;if(await bsSaveBanks(bsBanks().filter(x=>x.id!==tp.id))){toast(T('काढली','Removed'));closeSheet();schedule()}}},'🗑'):'',
+      h('button',{class:'btn',id:'bt_test',onclick:()=>{const L=bsBanks().filter(x=>x.id!==tp.id).concat([tp]);S.bslip._banks={...(S.bslip._banks||{}),list:L};bsPrintB(tp.id,[bsSample()],{demo:true})}},'🧾 '+T('नमुना प्रिंट','Sample print')),
+      h('button',{class:'btn primary',id:'bt_save',onclick:async()=>{if(!String(tp.name).trim()){toast(T('बँकेचं नाव लिहा','Enter bank name'),true);return}if(!(num(tp.w)>20&&num(tp.h)>20)){toast(T('स्लिपचं माप भरा','Enter slip size'),true);return}
+        const L=bsBanks().filter(x=>x.id!==tp.id);L.push(tp);if(await bsSaveBanks(L)){toast(T('बँक सेव्ह झाली ✅','Bank saved ✅'));closeSheet();schedule()}}},T('सेव्ह करा','Save')))})}
+function bsBanksCard(){if(!isAdm())return '';const L=bsBanks();
+  return h('div',{class:'card flat',id:'bs_banks'},h('div',{class:'row sb'},h('b',null,'🏦 '+T('इतर बँकांच्या स्लिप','Other banks\' slips')+' ('+L.length+')'),isMain()?h('button',{class:'btn sm primary',id:'bs_addbank',onclick:()=>bankTeach()},'➕ '+T('नवीन बँक','New bank')):''),
+    h('div',{class:'small muted'},T('HDFC आधीच तयार आहे. दुसऱ्या बँकेच्या स्लिपचा फोटो टाकून "शिकवा".','HDFC is built in. Add another bank by uploading its slip photo and teaching the places.')),
+    L.length?h('div',{class:'chips'},L.map(x=>h('button',{class:'chip',onclick:()=>isMain()?bankTeach(x.id):null},'🏦 '+x.name+(isMain()?' ✏️':'')))):'')}
+/* Excel मधून चेक */
+const BS_XF=()=>[['no',T('चेक नं.','Cheque no.'),['cheque no','chq no','cheque','चेक नं','चेक']],['amt',T('रक्कम','Amount'),['amount','amt','rupees','रक्कम','rs']],['date',T('चेकची तारीख','Cheque date'),['cheque date','chq date','date','तारीख']],
+  ['bank',T('बँक','Bank'),['bank','branch','बँक']],['city',T('शहर','City'),['city','शहर']],['party',T('दुकान / नाव','Shop / name'),['party','shop','name','customer','दुकान','नाव']]];
+function xDate(v){const a=parseDateCell(v);if(a)return a;const m=String(v||'').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);return m?m[1]+'-'+pad(m[2])+'-'+pad(m[3]):''}
+async function bsExcel(st,draw){const inp=document.createElement('input');inp.type='file';inp.accept='.xlsx,.xls,.csv';inp.onchange=async()=>{const fl=inp.files[0];if(!fl)return;
+  try{await loadXL();const wb=XL.read(await fl.arrayBuffer(),{type:'array',cellDates:true});const ws=wb.Sheets[wb.SheetNames[0]];const rows=XL.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}).filter(r=>r.some(c=>String(c).trim()!==''));
+    if(rows.length<2){toast(T('Excel मध्ये माहिती नाही','No data in the Excel'),true);return}
+    let hi=0;for(let i=0;i<Math.min(10,rows.length);i++){if(rows[i].filter(c=>typeof c==='string'&&c.trim()).length>=2){hi=i;break}}
+    const hd=rows[hi].map(c=>String(c).trim());let map={};try{map=JSON.parse(localStorage.getItem('bs_xmap')||'{}')}catch(_){}
+    BS_XF().forEach(([k,,keys])=>{if(map[k]!=null&&hd[map[k]]!=null&&hd[map[k]]!=='')return;const j=hd.findIndex(x=>keys.some(w=>x.toLowerCase().includes(w)));map[k]=j>=0?j:''});
+    bsXMap(hd,rows.slice(hi+1),map,st,draw)}catch(e){toast(T('Excel वाचता आली नाही','Could not read the Excel'),true)}};inp.click()}
+function bsXMap(hd,data,map,st,draw){
+  openSheet('📥 '+T('Excel कॉलम जोडा','Match Excel columns'),(b,f)=>{
+    b.append(h('div',{class:'small muted'},T('प्रत्येक माहिती Excel च्या कोणत्या कॉलममध्ये आहे ते निवडा. पुढच्या वेळी लक्षात राहील.','Choose which Excel column holds each item. Remembered next time.')),
+      h('div',{class:'fields'},BS_XF().map(([k,l])=>h('label',{class:'f'},l+(k==='no'||k==='amt'?' *':''),h('select',{id:'bx_'+k,onchange:e=>map[k]=e.target.value===''?'':+e.target.value},h('option',{value:'',selected:map[k]===''},'—'),hd.map((x,j)=>h('option',{value:j,selected:map[k]===j},x||('कॉलम '+(j+1)))))))),
+      h('div',{class:'small'},data.length+T(' ओळी सापडल्या',' rows found')));
+    f.append(h('button',{class:'btn',onclick:()=>{closeSheet();bankSlipSheet(st)}},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'bx_go',onclick:()=>{if(map.no===''||map.amt===''){toast(T('चेक नं. आणि रक्कमेचा कॉलम निवडा','Pick cheque no. and amount columns'),true);return}
+      try{localStorage.setItem('bs_xmap',JSON.stringify(map))}catch(_){}
+      const g=(r,k)=>map[k]===''?'':r[map[k]];let add=0,skip=0,other=0;const have=new Set(st.rows.map(x=>String(x.no).trim()+'|'+r2(num(x.amt))));
+      data.forEach(r=>{const no=String(g(r,'no')).trim(),amt=r2(num(String(g(r,'amt')).replace(/[,₹\s]/g,'')));if(!no||!(amt>0))return;const dt=map.date===''?st.date:xDate(g(r,'date'));if(dt&&dt!==st.date){other++;return}
+        const key=no+'|'+amt;if(have.has(key)){skip++;return}have.add(key);const k='x|'+key;st.rows.push({k,no,amt,bank:String(g(r,'bank')||''),city:String(g(r,'city')||'')||bsSet().city||'',party:String(g(r,'party')||'Excel'),inv:'',dep:bsDepMap()[k]});if(!bsDepMap()[k])st.sel.add(k);add++});
+      toast(add+T(' चेक जोडले',' cheques added')+(skip?' · '+skip+T(' आधीच होते',' already there'):'')+(other?' · '+other+T(' दुसऱ्या तारखेचे वगळले',' other dates skipped'):''));closeSheet();bankSlipSheet(st)}},T('चेक घ्या','Take cheques')))})}
+async function bsXSample(){await dlXlsx('Cheque list sample.xlsx',[['Cheques',[['Cheque No','Amount','Cheque Date','Bank','City','Party'],['004512',12500,fmtD(today()),'SBI Hadapsar','Pune','Ram Stores'],['118734',8350.5,fmtD(today()),'Bank of Maharashtra','Pune','Shiv Kirana']]]])}
+
+
+/* ================= 🏦 पुढची तयारी: तयार स्लिप, आज/उद्याचे चेक पॉप-अप, पुढचे चेक कॅलेंडर, 📷 चेक स्कॅन ================= */
+const canBs=()=>!!ME&&(isAdm()||((upOf(ME.id)||{}).bslip===true&&(ME.role==='delivery'||ME.role==='sales')));
+const canScan=()=>!!ME&&(isMain()||ME.role==='sub'||(upOf(ME.id)||{}).scan===true);
+const bsMine=()=>!!ME&&!isAdm();
+function bsPend(date){return bsCheques(date).filter(x=>!x.dep)}
+function bsReadyList(){return Object.entries(S.bslip||{}).filter(([id,d])=>id!=='_set'&&id!=='_banks'&&d&&!d.deleted&&d.st==='ready').map(([id,d])=>({id,...d})).sort((a,b)=>(a.date||'').localeCompare(b.date||''))}
+function bsWarn(d){if(d.kind!=='chq')return '';const now={};bsCheques(d.date).forEach(x=>now[x.k]=x);const bad=(d.items||[]).filter(x=>!String(x.k).startsWith('m|')&&!String(x.k).startsWith('x|')&&(!now[x.k]||r2(num(now[x.k].amt))!==r2(num(x.amt))));
+  return bad.length?'⚠ '+bad.length+T(' चेक बदलले / बाउन्स / तारीख बदलली — स्लिप पुन्हा बनवा',' cheque(s) changed / bounced / re-dated — make the slip again'):''}
+async function bsMarkDep(d){if(await wr('bslip',d.id,{st:'dep',depAt:Date.now(),depBy:ME.name},T('बँकेत भरली','Deposited'))){toast(T('बँकेत भरल्याची नोंद ✅','Marked deposited ✅'));schedule();return true}return false}
+function bsUpcoming(days){const o=[];for(let i=0;i<days;i++){const d=addDays(today(),i),L=bsCheques(d);if(!L.length)continue;
+  o.push({d,n:L.length,tot:r2(L.reduce((a,x)=>a+num(x.amt),0)),pend:L.filter(x=>!x.dep).length,ready:L.filter(x=>x.dep&&x.dep.st==='ready').length,dep:L.filter(x=>x.dep&&x.dep.st!=='ready').length})}return o}
+/* आज + उद्या — दोन कॉलम */
+function bsTwoCols(onPick){const t=today(),tm=addDays(t,1);const col=(d,l)=>{const L=bsCheques(d),p=L.filter(x=>!x.dep),rd=L.filter(x=>x.dep&&x.dep.st==='ready').length,dp=L.filter(x=>x.dep&&x.dep.st!=='ready').length;
+    return h('div',{class:'card flat',style:'flex:1;min-width:140px;text-align:left'},h('b',null,l),h('div',{class:'small muted'},fmtD(d)),
+      h('div',{style:'font-size:1.6rem;font-weight:800;margin:4px 0'},String(p.length)),h('div',{class:'small'},T('चेक बाकी · ','cheques pending · ')+inr(r2(p.reduce((a,x)=>a+num(x.amt),0)))),
+      rd?h('div',{class:'small'},'📌 '+rd+T(' स्लिपमध्ये तयार',' ready in a slip')):'',dp?h('div',{class:'small'},'🏦 '+dp+T(' भरले',' deposited')):'',
+      p.slice(0,4).map(x=>h('div',{class:'small muted',style:'white-space:nowrap;overflow:hidden;text-overflow:ellipsis'},'• '+x.party+' '+inr(x.amt))),
+      p.length?h('button',{class:'btn sm primary',style:'margin-top:6px',id:'bsp_'+(d===t?'t':'m'),onclick:()=>onPick(d)},'🧾 '+T('स्लिप बनवा','Make slip')):'')};
+  return h('div',{class:'row',style:'gap:8px;align-items:stretch;flex-wrap:wrap'},col(t,'📅 '+T('आज भरायचे','Deposit today')),col(tm,'⏭ '+T('उद्याचे (आजच तयार ठेवा)','Tomorrow (prepare today)')))}
+function bsPopCheck(){if(!ME||!db||!canBs()||isMain()||document.getElementById('bsPop'))return;bsSub();if(!S.ready.bslip||!S.ready.bills)return;
+  const t=today(),key='bs_pop_'+ME.id+'_'+t,sub=ME.role==='sub';let seen=false;try{seen=!!(sub?sessionStorage:localStorage).getItem(key)}catch(_){}
+  if(seen)return;if(!bsPend(t).length&&!bsPend(addDays(t,1)).length)return;
+  const close=()=>{try{(sub?sessionStorage:localStorage).setItem(key,'1')}catch(_){}ov.remove()};
+  const ov=h('div',{id:'bsPop',style:'position:fixed;inset:0;z-index:9998;background:rgba(10,25,20,.55);display:grid;place-items:center;padding:14px'},
+    h('div',{class:'card',style:'max-width:560px;width:100%;border-top:6px solid var(--accent);box-shadow:0 24px 60px rgba(0,0,0,.35)'},
+      h('h3',null,'🏦 '+T('बँकेत भरायचे चेक','Cheques to deposit')),h('div',{class:'small muted'},T('उद्याच्या चेकची स्लिप आजच बनवून "📌 तयार ठेवा", म्हणजे उद्या सकाळी थेट बँकेत.','Make tomorrow\'s slip today and keep it "📌 ready" — straight to the bank tomorrow morning.')),
+      bsTwoCols(d=>{close();bankSlipSheet({tab:'chq',bank:'hdfc',date:d,rows:null,sel:new Set(),cash:{date:today(),notes:{},others:''},busy:false,fresh:true})}),
+      h('div',{class:'row',style:'justify-content:flex-end;margin-top:8px'},h('button',{class:'btn',id:'bsp_x',onclick:close},sub?T('नंतर (पुन्हा ॲप उघडल्यावर दिसेल)','Later (shows again next time)'):T('नंतर','Later')))));
+  document.body.append(ov)}
+function bsBar(){if(!ME||isAdm()||!canBs())return null;bsSub();const t=today(),a=bsPend(t).length,b=bsPend(addDays(t,1)).length;
+  return h('div',{class:'card flat',id:'bs_bar',style:'border-color:var(--accent);display:flex;gap:8px;align-items:center;flex-wrap:wrap'},h('b',{style:'flex:1'},'🏦 '+T('आज ','Today ')+a+T(' चेक · उद्या ',' cheques · tomorrow ')+b),h('button',{class:'btn sm primary',id:'bs_bar_open',onclick:()=>bankSlipSheet()},T('बँक स्लिप','Bank slip')))}
+/* 📷 चेक स्कॅन — मोफत, फोनमध्येच (Tesseract) */
+let TESS=null;function loadTess(){if(window.Tesseract)return Promise.resolve(window.Tesseract);if(TESS)return TESS;
+  TESS=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=()=>res(window.Tesseract);s.onerror=()=>{TESS=null;rej(new Error('ocr'))};document.head.append(s)});return TESS}
+const IFSC_BANK={SBIN:'SBI',HDFC:'HDFC Bank',ICIC:'ICICI Bank',UTIB:'Axis Bank',MAHB:'Bank of Maharashtra',BKID:'Bank of India',BARB:'Bank of Baroda',CNRB:'Canara Bank',PUNB:'Punjab National Bank',UBIN:'Union Bank',KKBK:'Kotak Bank',YESB:'Yes Bank',INDB:'IndusInd Bank',IDIB:'Indian Bank',IOBA:'Indian Overseas Bank',CBIN:'Central Bank',UCBA:'UCO Bank',IBKL:'IDBI Bank',FDRL:'Federal Bank',SRCB:'Saraswat Bank',COSB:'Cosmos Bank',KVBL:'Karur Vysya Bank',RATN:'RBL Bank',IDFB:'IDFC First Bank',AUBL:'AU Small Finance',DCBL:'DCB Bank',JSBP:'Janata Sahakari Bank',TJSB:'TJSB Bank',SVCB:'SVC Bank',PSIB:'Punjab & Sind Bank'};
+const MICR_BANK={'002':'SBI','240':'HDFC Bank','229':'ICICI Bank','211':'Axis Bank','485':'Kotak Bank'};
+function imgCanvas(file,max){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(file);im.onload=()=>{let w=im.width,hh=im.height,rot=hh>w*1.15;const k=Math.min(1,max/Math.max(w,hh));const c=document.createElement('canvas');
+  if(rot){c.width=Math.round(hh*k);c.height=Math.round(w*k);const g=c.getContext('2d');g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(im,0,0,w*k,hh*k)}else{c.width=Math.round(w*k);c.height=Math.round(hh*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height)}
+  URL.revokeObjectURL(u);res(c)};im.onerror=()=>rej(new Error('img'));im.src=u})}
+function cropC(c,y0,y1){const o=document.createElement('canvas');o.width=c.width;o.height=Math.round(c.height*(y1-y0));const g=o.getContext('2d');g.filter='grayscale(1) contrast(1.6)';g.drawImage(c,0,c.height*y0,c.width,o.height,0,0,o.width,o.height);return o}
+function parseCheque(full,bottom){const out={no:'',bank:'',ifsc:'',micr:''};const up=String(full||'').toUpperCase().replace(/[|]/g,'I');
+  const m=up.replace(/\s+/g,'').match(/([A-Z]{4})[0O]([A-Z0-9]{6})/g)||[];for(const x of m){const pre=x.slice(0,4);if(IFSC_BANK[pre]){out.ifsc=pre+'0'+x.slice(5);out.bank=IFSC_BANK[pre];break}}
+  const g=String(bottom||'').match(/\d+/g)||[];const six=g.find(x=>x.length===6);if(six)out.no=six;const nine=g.find(x=>x.length===9);if(nine){out.micr=nine;if(!out.bank&&MICR_BANK[nine.slice(3,6)])out.bank=MICR_BANK[nine.slice(3,6)]}
+  if(!out.no){const j=g.join('');const mm=j.match(/(\d{6})(\d{9})/);if(mm){out.no=mm[1];out.micr=out.micr||mm[2]}}
+  if(!out.bank&&out.micr&&MICR_BANK[out.micr.slice(3,6)])out.bank=MICR_BANK[out.micr.slice(3,6)];
+  return out}
+async function scanCheque(file,onStep){const Ts=await loadTess();onStep&&onStep(T('फोटो तयार करत आहे…','Preparing photo…'));const c=await imgCanvas(file,1800);
+  const w=await Ts.createWorker('eng');try{onStep&&onStep(T('चेक वाचत आहे…','Reading cheque…'));const r1=await w.recognize(cropC(c,0,.62));
+    await w.setParameters({tessedit_char_whitelist:'0123456789 '});const r2=await w.recognize(cropC(c,.74,1));return parseCheque(r1.data.text,r2.data.text)}finally{try{await w.terminate()}catch(_){}}}
+function chqSeen(no){no=String(no||'').trim();if(!no)return null;for(const b of Object.values(S.bills)){if(b.chq&&String(b.chq.no).trim()===no)return b;if((b.pays||[]).some(p=>p.chq&&String(p.chq.no).trim()===no))return b}return null}
+function scanBtn(onRes,id){return h('label',{class:'btn sm',style:'cursor:pointer;display:inline-flex;align-items:center;gap:4px',id:id||'chq_scan'},'📷 '+T('चेक स्कॅन','Scan cheque'),
+  h('input',{type:'file',accept:'image/*',capture:'environment',style:'display:none',onchange:async e=>{const f=e.target.files[0];if(!f)return;const lb=e.target.parentNode;const old=lb.firstChild.textContent;
+    try{const r=await scanCheque(f,m=>{lb.firstChild.textContent='⏳ '+m});const dup=chqSeen(r.no);
+      toast(r.no||r.bank?T('तपासा: ','Check: ')+(r.no?T('चेक नं. ','Cheque no. ')+r.no:'')+(r.bank?' · '+r.bank:'')+T(' — रक्कम व तारीख हाताने भरा',' — fill amount & date by hand'):T('स्पष्ट वाचता आलं नाही. हाताने भरा किंवा पुन्हा सरळ फोटो घ्या.','Could not read clearly. Fill by hand or retake a straight photo.'),!(r.no||r.bank));
+      if(dup)setTimeout(()=>toast('⚠ '+T('हा चेक नंबर आधीच नोंदला आहे: ','This cheque no. is already recorded: ')+dup.party,true),2500);onRes(r,f)}
+    catch(err){toast(T('स्कॅनर चालला नाही (नेट तपासा). हाताने भरा.','Scanner did not work (check internet). Fill by hand.'),true)}lb.firstChild.textContent=old;e.target.value=''}}))}
+
 function collView(){
   const R=rg('cl','all'),list=dueBills(R);const v=V.clv||'bills',fb=V.clb||'';
   const tot=r2(list.reduce((a,b)=>a+dueOf(b),0));
@@ -1158,7 +1447,7 @@ function collView(){
   const warn=typeof V.cq==='string'?V.cq:'';
   const q=norm(V.cq||'');
   return h('div',{style:'display:contents'},
-    h('div',{class:'row sb'},h('h2',null,'💸 '+T('वसुली','Collection')),h('button',{class:'btn',id:'cl_xl',onclick:()=>exportColl(R)},T('Excel एक्सपोर्ट','Excel export'))),
+    h('div',{class:'row sb'},h('h2',null,'💸 '+T('वसुली','Collection')),h('div',{class:'row'},isAdm()?h('button',{class:'btn primary',id:'bs_open',onclick:()=>bankSlipSheet()},'🏦 '+T('बँक स्लिप','Bank slip')):'',h('button',{class:'btn',id:'cl_xl',onclick:()=>exportColl(R)},T('Excel एक्सपोर्ट','Excel export')))),
     h('div',{class:'card flat'},rangePick('cl',false,true,'all')),
     h('div',{class:'grid cgrid gk'},
       gk(T('एकूण थकबाकी (ॲपनुसार)','Total due (app)'),cmp(tot),'g3','💰',list.length+T(' बिलं',' bills'),()=>drill({title:T('वसुली बाकी','Collection due'),kind:'due',base:()=>dueBills(R)})),
@@ -2286,8 +2575,8 @@ function pdSheet(fixed){
 }
 
 /* ================= पूर्ण बॅकअप: Excel डाउनलोड आणि रिस्टोअर ================= */
-const BK_COLS=['users','shops','skus','bills','exp','settle','cn','chg','appr','vy','coll','hv','task','taskr','rchk'];
-const BK_NAME={users:'स्टाफ',shops:'दुकानं',skus:'प्रोडक्ट',bills:'बिलं',exp:'एक्सपायरी',settle:'हिशोब',cn:'क्रेडिट नोट',chg:'बदल रिक्वेस्ट',appr:'मंजुऱ्या',vy:'व्यापार तपासणी',coll:'वसुली',hv:'हस्तांतरण',task:'Tasks',taskr:'रोजची कामं',rchk:'माल तपासणी'};
+const BK_COLS=['users','shops','skus','bills','exp','settle','cn','chg','appr','vy','coll','hv','task','taskr','rchk','bslip'];
+const BK_NAME={users:'स्टाफ',shops:'दुकानं',skus:'प्रोडक्ट',bills:'बिलं',exp:'एक्सपायरी',settle:'हिशोब',cn:'क्रेडिट नोट',chg:'बदल रिक्वेस्ट',appr:'मंजुऱ्या',vy:'व्यापार तपासणी',coll:'वसुली',hv:'हस्तांतरण',task:'Tasks',taskr:'रोजची कामं',rchk:'माल तपासणी',bslip:'बँक स्लिप'};
 const BK_SIG='smf-backup-1',BK_CH=30000;
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
 async function bkFetchAll(onP){const out={};let i=0;
@@ -3359,6 +3648,7 @@ function deliverSheet(b,prop){
         h('label',{class:'f'},T('चेक नंबर','Cheque no.'),h('input',{id:'chq_no',inputmode:'numeric',maxlength:12,value:st.chqNo||'',oninput:e=>st.chqNo=e.target.value})),
         h('label',{class:'f'},T('बँक','Bank'),h('input',{id:'chq_bank',maxlength:60,value:st.chqBank||'',oninput:e=>st.chqBank=e.target.value})),
         h('label',{class:'f'},T('चेकची तारीख','Cheque date'),h('input',{id:'chq_dt',type:'date',value:st.chqDate||today(),onchange:e=>st.chqDate=e.target.value}))),
+        canScan()?h('div',{class:'row',style:'margin:6px 0'},scanBtn(r=>{if(r.no)st.chqNo=r.no;if(r.bank)st.chqBank=r.bank;draw()},'dv_scan'),h('span',{class:'small muted'},T('चेक नं. व बँक आपोआप; रक्कम/तारीख तपासा','Cheque no. & bank auto; check amount/date'))):'',
         chqPhotoMode()!=='off'&&assetsApi?h('label',{class:'f'},'📷 '+T('चेकचा फोटो','Cheque photo')+(chqPhotoMode()==='req'?' *':T(' (ऐच्छिक)',' (optional)')),h('input',{type:'file',id:'chq_f',accept:'image/*',capture:'environment',onchange:async e=>{const f=e.target.files[0];if(!f)return;st.chqBusy=true;draw();
           try{const blob=await shrink(f);const r=await assetsApi.upload(blob,{type:'image/jpeg'});st.chqImg=r.id;toast(T('फोटो जोडला','Photo added'))}catch(err){toast(T('फोटो जोडता आला नाही','Could not add photo'),true)}st.chqBusy=false;draw()}})):'',
         st.chqBusy?h('div',{class:'small muted'},T('फोटो जोडत आहे…','Adding photo…')):'',st.chqImg?h('img',{src:window.__blob(st.chqImg),alt:'cheque',style:'max-width:100%;max-height:160px;border-radius:8px'}):''):'',
@@ -3882,25 +4172,35 @@ function settingsView(){const el=settingsView0();const q=norm(V.setq||'');
   const shown=q?kids.filter(k=>norm(k.textContent).includes(q)):kids;
   return h('div',{style:'display:contents'},h2,box,...(shown.length?shown:[h('div',{class:'card flat small muted'},T('या शब्दाने सेटिंग सापडली नाही','No setting matches'))]))}
 /* ---- वापरकर्त्यानुसार अधिकार (मुख्य ॲडमिन) ---- */
+async function setRole(u,role,sel){if(!isMain()||role===u.role)return;const RN={delivery:T('डिलिव्हरीवाला','Delivery'),sales:T('सेल्समन','Salesman'),sub:T('सब ॲडमिन','Sub admin'),viewer:T('फक्त पाहणारा','View only')};
+  if(!confirm(u.name+': '+(RN[u.role]||u.role)+' → '+RN[role]+'?')){sel.value=u.role;return}
+  try{const L=(await window.__api('acct.list')).list||[],a=L.find(x=>x.uid===u.id);if(!a){toast(T('हे खातं Staff यादीत नाही','This account is not in the Staff list'),true);sel.value=u.role;return}
+    await window.__api('acct.save',{uid:a.uid,name:a.name,phone:a.phone,active:a.active,role});S.users[u.id]={...S.users[u.id],role};
+    if(V.upc)V.upc.d=null;toast(T('पद बदललं ✅ — त्यांनी पुन्हा लॉगिन करावं','Role changed ✅ — they must log in again'));schedule()}
+  catch(e){toast((e&&e.message)||T('पद बदलता आलं नाही','Could not change role'),true);sel.value=u.role}}
 function upCard(){if(!isMain())return null;const us=Object.values(S.users).filter(u=>u.active!==false&&u.role!=='main').sort((a,b)=>(a.name||'').localeCompare(b.name||''));if(!us.length)return null;
   const st=V.upc||(V.upc={uid:us[0].id,d:null});if(!S.users[st.uid])st.uid=us[0].id;const u=S.users[st.uid];
-  if(!st.d||st.d.uid!==u.id){const c=upOf(u.id);st.d={uid:u.id,hide:new Set(c.hide||[]),search:c.search!==false,task:c.task!==false,appr:!noChg().includes(u.id)}}
+  if(!st.d||st.d.uid!==u.id){const c=upOf(u.id);st.d={uid:u.id,hide:new Set(c.hide||[]),search:c.search!==false,task:c.task!==false,appr:!noChg().includes(u.id),bslip:c.bslip===true,scan:c.scan===true}}
   const d=st.d,tabs=tabsRole(u.role,false);
   return h('div',{class:'card',id:'set_up',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'👥 '+T('वापरकर्त्यानुसार अधिकार','Permissions per user')),
     h('div',{class:'small muted'},T('प्रत्येक स्टाफला कोणते टॅब दिसावेत, शोध आणि मंजुरीचे अधिकार इथे ठरवा. मुख्य ॲडमिनला सगळं दिसतं.','Choose for each staff member which tabs they see, and search / approval rights. Main admin always sees everything.')),
     h('label',{class:'f'},T('वापरकर्ता','User'),h('select',{id:'up_u',onchange:e=>{st.uid=e.target.value;st.d=null;schedule()}},us.map(x=>h('option',{value:x.id,selected:x.id===u.id},x.name+' · '+(ROLE[x.role]||''))))),
+    h('label',{class:'f'},'🎖 '+T('पद (Role)','Role'),h('select',{id:'up_role',onchange:e=>setRole(u,e.target.value,e.target)},[['delivery',T('डिलिव्हरीवाला','Delivery')],['sales',T('सेल्समन','Salesman')],['sub',T('सब ॲडमिन','Sub admin')],['viewer',T('फक्त पाहणारा','View only')]].map(([k,l])=>h('option',{value:k,selected:u.role===k},l)))),
+    h('div',{class:'small muted'},T('पद बदललं की त्या व्यक्तीला एकदा पुन्हा लॉगिन करावं लागेल.','After a role change the person must log in once again.')),
     h('b',{class:'small'},T('दिसणारे टॅब','Visible tabs')),
     h('div',{class:'chips',id:'up_tabs'},tabs.map(t=>h('button',{class:'chip',id:'upt_'+t[0],'aria-pressed':String(!d.hide.has(t[0])),onclick:()=>{d.hide.has(t[0])?d.hide.delete(t[0]):d.hide.add(t[0]);if(tabs.every(x=>d.hide.has(x[0])))d.hide.delete(t[0]);schedule()}},(d.hide.has(t[0])?'✕ ':'✓ ')+(TABIC[t[0]]||'')+' '+t[1]))),
     h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_s',checked:d.search,onchange:e=>d.search=e.target.checked}),'🔍 '+T('शोध (पर्याय शोधा) वापरू शकतो','Can use search (find options)')),
     u.role==='sub'?h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_a',checked:d.appr,onchange:e=>d.appr=e.target.checked}),'✋ '+T('बदलाच्या रिक्वेस्ट मंजूर / नाकारू शकतो','Can approve / reject change requests')):'',
+    u.role==='delivery'||u.role==='sales'?h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_bs',checked:d.bslip,onchange:e=>d.bslip=e.target.checked}),'🏦 '+T('बँक स्लिप भरू शकतो + आज/उद्याच्या चेकचा पॉप-अप (स्वतःचे चेक)','Can fill bank slips + today/tomorrow cheque pop-up (own cheques)')):h('div',{class:'small muted'},u.role==='sub'?'🏦 '+T('सब ॲडमिनला बँक स्लिप, चेक स्कॅनर आणि पॉप-अप कायम चालू.','Sub admin always has bank slip, cheque scanner and pop-up.'):''),
+    u.role==='delivery'||u.role==='sales'?h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_sc',checked:d.scan,onchange:e=>d.scan=e.target.checked}),'📷 '+T('चेक स्कॅनर वापरू शकतो','Can use cheque scanner')):'',
     u.role==='sub'?h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',id:'up_t',checked:d.task,onchange:e=>d.task=e.target.checked}),'📌 '+T('Task देऊ शकतो','Can give tasks')):'',
-    h('button',{class:'btn primary',id:'up_save',onclick:async()=>{const all={...(CFG().uperm||{})};all[u.id]={hide:[...d.hide],search:!!d.search,task:!!d.task};
+    h('button',{class:'btn primary',id:'up_save',onclick:async()=>{const all={...(CFG().uperm||{})};all[u.id]={hide:[...d.hide],search:!!d.search,task:!!d.task,bslip:!!d.bslip,scan:!!d.scan};
       let ok=await setCfg({uperm:all});
       if(ok&&u.role==='sub'){const nc=new Set(noChg());d.appr?nc.delete(u.id):nc.add(u.id);ok=await savePerm({noChg:[...nc]})}
       if(ok)toast('✅ '+u.name+T(' चे अधिकार सेव्ह झाले. पुढच्या वेळी ॲप उघडल्यावर लागू होतील.',' — saved. Applies next time the app refreshes.'))}},'✓ '+T('सेव्ह करा','Save')))}
 function settingsView0(){
   const off=officeOf();
-  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),pinCard(),upCard(),verCard(),hvAccCard(),idleCard(),chqCard(),backupCard(),
+  return h('div',{style:'display:contents'},h('h2',null,'सेटिंग्ज'),pinCard(),upCard(),verCard(),hvAccCard(),idleCard(),chqCard(),bsSetCard(),backupCard(),
     h('div',{class:'card',style:'display:flex;flex-direction:column;gap:10px'},h('h3',null,'ऑफिस आणि मार्ग'),
       h('div',{class:'small muted'},'ऑफिसची जागा ठरवली की डिलिव्हरीवाल्यांच्या स्क्रीनवर दुकानं ऑफिसपासून जवळच्या क्रमाने लागतात आणि दुकानांना क्रमांक मिळतात.'),
       officeCardView(),
