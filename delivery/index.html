@@ -1150,7 +1150,7 @@ function collCharts(list,shops){
 
 /* ================= 🏦 बँक स्लिप: HDFC जमा स्लिपवर चेक / कॅश आपोआप छापणे (फक्त ॲडमिन + सब ॲडमिन) ================= */
 let BS_SUB=false;function bsSub(){if(BS_SUB||!db)return;BS_SUB=true;subscribe('bslip',false)}
-const BS_DEF={acct:'',name:'',phone:'',pan:'',city:'',dx:0,dy:0,sc:100,w:240,h:93,apitch:4.35,acx:7.6,acx2:152.6,fs:3};
+const BS_DEF={acct:'',name:'',phone:'',pan:'',city:'',dx:0,dy:0,sc:100,w:240,h:93,apitch:4.35,acx:7.6,acx2:152.6,fs:3,flip:false};
 const bsSet=()=>({...BS_DEF,...((S.bslip||{})._set||{})});
 const BS_ROWS=7;
 function bsDepMap(){const m={};Object.entries(S.bslip||{}).forEach(([id,d])=>{if(id==='_set'||id==='_banks'||!d||d.deleted)return;(d.items||[]).forEach(x=>{if(x.k&&!String(x.k).startsWith('m|'))m[x.k]={id,date:d.date,st:d.st||'dep'}})});return m}
@@ -1199,7 +1199,7 @@ function bsSlipEl(sl,o){const s1=bsSet(),S0=o&&o.demo?{...s1,acct:s1.acct||'5010
     ln(0,0,num(S0.w),num(S0.h));ln(92.8,0,0,num(S0.h));ln(5.4,BSL.rowL,80.7,BSL.rhL*BS_ROWS);ln(96.4,BSL.rowR,131.9,BSL.rhR*BS_ROWS);
     for(let i=1;i<BS_ROWS;i++){ln(5.4,BSL.rowL+i*BSL.rhL,80.7,0);ln(96.4,BSL.rowR+i*BSL.rhR,131.9,0)}
     ln(BSL.dateL[0],BSL.dateL[1]-2.4,BSL.dpitch*8,4.8);ln(BSL.dateR[0],BSL.dateR[1]-2.4,BSL.dpitch*8,4.8);ln(BSL.contact[0],BSL.contact[1]-2.2,BSL.bpitch*10,4.4)}
-  return h('div',{class:'bslip',style:'position:relative;width:'+S0.w+'mm;height:'+S0.h+'mm;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;page-break-after:always;break-after:page'},
+  return h('div',{class:'bslip',style:'position:relative;width:'+S0.w+'mm;height:'+S0.h+'mm;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;page-break-after:always;break-after:page;'+(s1.flip?'transform:rotate(180deg);':'')},
     h('div',{style:'position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;transform:translate('+num(S0.dx)+'mm,'+num(S0.dy)+'mm) scale('+(num(S0.sc)||100)/100+')'},kids))}
 const fmtAmt=v=>{const n=r2(num(v));return n.toLocaleString('en-IN',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})};
 function bsPrint(slips,o){const S0=bsSet();const old=document.getElementById('hvPrint');old&&old.remove();document.querySelectorAll('#pgst').forEach(x=>x.remove());
@@ -1265,6 +1265,7 @@ function bsSetCard(){if(!isAdm())return null;bsSub();const s0=bsSet(),st={...s0}
     h('div',{class:'small muted'},T('आधी "चाचणी प्रिंट" साध्या कागदावर काढा. तो कागद स्लिपवर ठेवून उजेडात पाहा. मजकूर उजवीकडे हवा तर X वाढवा, खाली हवा तर Y वाढवा (मिमी). लहान-मोठं हवं तर आकार % बदला.','First take a "Test print" on plain paper, hold it over the slip against light. To move text right increase X, to move down increase Y (mm). Change size % to shrink/grow.')),
     h('div',{class:'fields'},fld('dx','X (मिमी) →',{num:1}),fld('dy','Y (मिमी) ↓',{num:1}),fld('sc',T('आकार %','Size %'),{num:1}),fld('fs',T('अक्षर (मिमी)','Font (mm)'),{num:1}),
       fld('w',T('स्लिप लांबी (मिमी)','Slip width (mm)'),{num:1}),fld('h',T('स्लिप उंची (मिमी)','Slip height (mm)'),{num:1}),fld('acx',T('खाते नं. सुरुवात डावीकडे (मिमी)','Account start, left copy (mm)'),{num:1}),fld('acx2',T('खाते नं. सुरुवात बँक प्रत (मिमी)','Account start, bank copy (mm)'),{num:1}),fld('apitch',T('खाते नं. चौकट रुंदी (मिमी)','Account box width (mm)'),{num:1})),
+    h('label',{class:'row',style:'gap:8px;padding:6px 0'},h('input',{type:'checkbox',id:'bss_flip',checked:!!st.flip,disabled:!main,onchange:e=>st.flip=e.target.checked}),'🔄 '+T('उलटं छापा (180°) — प्रिंट उलटी येत असेल तर हे ✓ करा','Print upside down (180°) — tick if the print comes out reversed')),
     h('div',{class:'row',style:'flex-wrap:wrap'},main?h('button',{class:'btn primary',id:'bss_save',onclick:async()=>{const d={};Object.keys(BS_DEF).forEach(k=>d[k]=st[k]);if(await wr('bslip','_set',d,T('बँक स्लिप सेटिंग','Bank slip settings')))toast(T('सेव्ह झालं ✅','Saved ✅'))}},T('सेव्ह करा','Save')):'',
       h('button',{class:'btn',id:'bss_test',onclick:()=>bsPrint([bsSample()],{test:true,demo:true})},'📐 '+T('चाचणी प्रिंट (रेषांसह)','Test print (with lines)')),
       h('button',{class:'btn',id:'bss_sample',onclick:()=>bsPrint([bsSample()],{demo:true})},'🧾 '+T('नमुना चेक स्लिप','Sample cheque slip')),
@@ -1299,7 +1300,7 @@ function tplSlipEl(tp,sl,o){const s1=bsSet(),f=num(tp.fs)||3,W=num(tp.w)||200,H=
   else(sl.items||[]).slice(0,n).forEach((x,i)=>{P('rBank').forEach(p=>T0(p.x,rowY(p,i),cut(x.bank,wid('rBank'))));P('rCity').forEach(p=>T0(p.x,rowY(p,i),cut(x.city,wid('rCity'))));P('rNo').forEach(p=>T0(p.x,rowY(p,i),cut(x.no,wid('rNo'))));
     P('rParty').forEach(p=>T0(p.x,rowY(p,i),cut((x.party||'')+(x.bank&&!P('rBank').length?' · '+x.bank:''),wid('rParty'))));P('rAmt').forEach(p=>R0(p.x,rowY(p,i),fmtAmt(x.amt)))});
   P('total').forEach(p=>R0(p.x,p.y,fmtAmt(sl.total)));const fw=f*.82;P('words').forEach(p=>kids.push(h('div',{style:'position:absolute;left:'+p.x+'mm;top:'+(p.y-fw*.6)+'mm;width:'+wid('words')+'mm;font-size:'+fw+'mm;line-height:1.15'},inWords(sl.total))));
-  return h('div',{class:'bslip',style:'position:relative;width:'+W+'mm;height:'+H+'mm;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;page-break-after:always;break-after:page'},
+  return h('div',{class:'bslip',style:'position:relative;width:'+W+'mm;height:'+H+'mm;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#000;page-break-after:always;break-after:page;'+((tp.flip!=null?tp.flip:s1.flip)&&!(o&&o.noflip)?'transform:rotate(180deg);':'')},
     h('div',{style:'position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;transform:translate('+num(tp.dx)+'mm,'+num(tp.dy)+'mm) scale('+(num(tp.sc)||100)/100+')'},kids))}
 function slipFor(bank,sl,o){const tp=bank&&bank!=='hdfc'?bkById(bank):null;return tp?tplSlipEl(tp,sl,o):bsSlipEl(sl,o)}
 function bsPrintB(bank,slips,o){const tp=bank&&bank!=='hdfc'?bkById(bank):null;if(!tp)return bsPrint(slips,o);
@@ -1338,7 +1339,7 @@ function bankTeach(id){if(!isMain())return;bsSub();const cur=bkById(id);
       const img=h('img',{src:window.__blob(tp.img),alt:'slip',style:'display:block;width:100%;user-select:none;-webkit-user-drag:none'});box.append(img);
       img.onload=()=>{const k=box.clientWidth/(num(tp.w)*96/25.4);
         Object.entries(tp.f).forEach(([fk,v])=>(v.p||[]).forEach(p=>box.append(h('div',{style:'position:absolute;left:'+(p.x/num(tp.w)*100)+'%;top:'+(p.y/num(tp.h)*100)+'%;width:9px;height:9px;margin:-4px 0 0 -4px;border-radius:50%;background:'+(fk===st.fk?'#e11d48':'#2563eb')+';box-shadow:0 0 0 2px #fff;pointer-events:none'}))));
-        if(st.prev){const pv=tplSlipEl(tp,bsSample(),{demo:true});pv.style.position='absolute';pv.style.left='0';pv.style.top='0';pv.style.transformOrigin='0 0';pv.style.transform='scale('+k+')';pv.style.color='#d00';pv.style.pointerEvents='none';pv.style.opacity='.85';box.append(pv)}};
+        if(st.prev){const pv=tplSlipEl(tp,bsSample(),{demo:true,noflip:true});pv.style.position='absolute';pv.style.left='0';pv.style.top='0';pv.style.transformOrigin='0 0';pv.style.transform='scale('+k+')';pv.style.color='#d00';pv.style.pointerEvents='none';pv.style.opacity='.85';box.append(pv)}};
       box.onclick=e=>{const r=img.getBoundingClientRect();const x=r2((e.clientX-r.left)/r.width*num(tp.w)),y=r2((e.clientY-r.top)/r.height*num(tp.h));
         if(st.mode==='last'){const p0=fdat.p[0];if(p0&&num(tp.n)>1&&y>p0.y){tp.rh=r2((y-p0.y)/(num(tp.n)-1));toast(T('ओळ उंची: ','Row height: ')+tp.rh+' mm')}st.mode='add';draw();return}
         if(st.mode==='set'||!fdat.p.length)fdat.p=[{x,y}];else fdat.p.push({x,y});draw()};
