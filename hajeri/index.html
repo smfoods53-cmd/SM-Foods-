@@ -1,4 +1,4 @@
-<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><script src="config.js"></script><script>/* SM Foods web shim: Claude artifact 'claude.use(...)' APIs → Google Apps Script backend */
+<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}.chip.opt{background:var(--surface);color:var(--ink);border:1.5px solid var(--line);padding:8px 12px;font-size:.88rem;cursor:pointer;font-family:inherit}.chip.opt[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}input.cbx{width:22px!important;height:22px;flex:none;margin:0;accent-color:var(--accent)}</style><script src="config.js"></script><script>/* SM Foods web shim: Claude artifact 'claude.use(...)' APIs → Google Apps Script backend */
 (function(){
 var CFG=window.WEB_CFG||{},API=CFG.api,APP=CFG.app,KEY='web_ses_'+APP;
 var ls=function(k){try{return localStorage.getItem(k)}catch(e){return null}},lss=function(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
@@ -713,10 +713,14 @@ function adminEmps(){const ym=ymOf(today());
         h('div',{class:'small muted'},(e.phone||'')+(e.sal&&e.sal.from?' · '+T('रुजू ','Joined ')+fmtD(e.sal.from):'')+(e.sal&&e.sal.exit?' · '+T('सोडलं ','Left ')+fmtD(e.sal.exit):'')),
         h('div',{class:'small'},e.sal?T('पगार ','Salary ')+inr(e.sal.monthly)+(left?'':' · '+T('कमाई ','Earned ')+inr(s.earned)):h('span',{class:'pill warn'},T('पगार ठरवा','Set salary')))),
       h('div',{class:'col'},left?h('span',{class:'pill bad'},T('सोडलं','Left')):h('span',{class:'pill good'},T('चालू','Active')),
-        h('div',{class:'row',style:'gap:4px;margin-top:6px;justify-content:flex-end'},h('button',{class:'btn sm',onclick:()=>empSheet(e.id)},T('उघडा','Open')),
+        h('div',{class:'row',style:'gap:4px;margin-top:6px;justify-content:flex-end;flex-wrap:wrap;max-width:150px'},h('button',{class:'btn sm',onclick:()=>empSheet(e.id)},T('उघडा','Open')),
+          left?'':h('button',{class:'btn sm',id:'of_'+e.id,'aria-label':'Office location',title:T('ऑफिस ठिकाण','Office location'),onclick:()=>offSheet(e.id)},'📍'),
+          e.sal&&!left?h('button',{class:'btn sm',id:'bdx_'+e.id,'aria-label':'Back-dated attendance',title:T('मागील हजेरी','Back-dated attendance'),onclick:()=>bdSheet(e.id)},'📅'):'',
           e.sal?h('button',{class:'btn sm','aria-label':'Salary slip',title:'Salary slip',onclick:()=>openSlip(e.id)},'📄'):'',e.sal?h('button',{class:'btn sm','aria-label':'History',title:'Full history',onclick:()=>dlHistory(e.id)},'⬇'):'')))};
   const cur=all.filter(e=>!isLeft(e.id)),old=all.filter(e=>isLeft(e.id));
   return h('div',{style:'display:flex;flex-direction:column;gap:12px'},
+    h('div',{class:'card',style:'border:2px dashed var(--line)'},h('div',{class:'row sb'},h('div',null,h('b',null,'📅 '+T('मागील तारखेची हजेरी आणि हिशोब','Back-dated attendance and pay')),h('div',{class:'small muted'},T('फक्त ॲडमिन: मागच्या दिवसांची हजेरी लावा आणि त्या महिन्याचा पगार हिशोब पहा.','Admin only: fill past days and see that month\'s pay calculation.'))),
+      h('div',{class:'row'},h('button',{class:'btn sm primary',id:'bd_open',onclick:()=>bdSheet()},'📅 '+T('मागील हजेरी लावा','Add past attendance')),h('button',{class:'btn sm',id:'bd_hs',onclick:()=>bdHisaab(cur.filter(e=>e.sal).map(e=>e.id),[ymOf(today())])},'🧮 '+T('हिशोब पहा','See pay calc'))))),
     h('div',{class:'card'},h('h3',null,'👥 '+T('कर्मचारी आणि पगार','Employees and salary')+' ('+cur.length+')'),cur.length?cur.map(row):h('div',{class:'empty'},T('अजून कर्मचारी नाहीत.','No employees yet.'))),
     old.length?h('div',{class:'card'},h('h3',null,'📁 '+T('आधीचे कर्मचारी','Former employees')+' ('+old.length+')'),h('div',{class:'small muted'},T('रुजू झाल्यापासून सोडेपर्यंतचा सगळा डेटा जपलेला आहे. ⬇ दाबून पूर्ण इतिहास Excel मध्ये मिळेल.','All data from joining to exit is kept. Tap ⬇ for the full history in Excel.')),old.map(row)):'')}
 function empHero(){const t=today(),me=S.emps[UID]||{},st=dayStatus(UID,t),first=String(me.name||'').split(' ')[0];
@@ -752,6 +756,94 @@ function fixDay(uid,d,redraw){
     if(rec)b.append(h('div',{class:'row'},T('हजेरी लावली ','Marked at ')+rec.t,rec.photo?h('img',{class:'thumb',src:photoUrl(rec.photo),alt:'',onclick:()=>showPhoto(rec.photo)}):''));
     opts.forEach(([k,l])=>b.append(h('button',{class:'btn',onclick:async()=>{const id=uid+'_'+ym,days={...((S.adj[id]||{}).days||{})};if(k)days[d]=k;else delete days[d];
       if(await wr('adj/'+id,{days})){S.adj[id]={days};closeSheet();redraw();schedule()}}},l)))})}
+/* ---------- मागील तारखेची हजेरी (फक्त ॲडमिन) ---------- */
+function bdSheet(pre){if(!ADMIN)return;const y=addDays(today(),-1);
+  const st={uids:new Set(pre?[pre]:[]),from:y,to:y,k:'P',tin:'',tout:'',sun:false,over:false,note:'',join:true,busy:false};
+  const L=()=>empList().filter(e=>e.sal);
+  openSheet('📅 '+T('मागील तारखेची हजेरी','Back-dated attendance'),(b,f,draw)=>{
+    const E=L(),days=[];if(st.from&&st.to&&st.from<=st.to)for(let d=st.from;d<=st.to&&days.length<366;d=addDays(d,1))days.push(d);
+    const wd=days.filter(d=>st.sun||dowOf(d)!==0);
+    const early=[...st.uids].filter(u=>{const f=(S.sal[u]||{}).from;return f&&wd.some(d=>d<f)});
+    b.append(h('div',{class:'small muted'},T('हे फक्त ॲडमिनला दिसतं. लावलेली हजेरी «✍ ॲडमिन» म्हणून नोंदली जाते आणि पगार हिशोबात लगेच धरली जाते.','Only admin sees this. Entries are marked «✍ admin» and counted in pay right away.')),
+      h('b',null,T('कर्मचारी','Employees')+' ('+st.uids.size+')'),
+      h('div',{class:'row'},h('button',{class:'btn sm',id:'bd_all',onclick:()=>{if(st.uids.size===E.length)st.uids.clear();else E.forEach(e=>st.uids.add(e.id));draw()}},st.uids.size===E.length&&E.length?T('सगळे काढा','Clear all'):T('सगळे निवडा','Select all'))),
+      h('div',{class:'chips'},E.length?E.map(e=>h('button',{class:'chip opt',id:'bdu_'+e.id,'aria-pressed':String(st.uids.has(e.id)),onclick:()=>{st.uids.has(e.id)?st.uids.delete(e.id):st.uids.add(e.id);draw()}},e.name)):h('span',{class:'muted'},T('आधी कर्मचाऱ्याचा पगार ठरवा','Set employee salary first'))),
+      h('div',{class:'fields'},h('label',{class:'f'},T('पासून','From'),h('input',{type:'date',id:'bd_from',value:st.from,max:today(),onchange:e=>{st.from=e.target.value;if(st.to<st.from)st.to=st.from;draw()}})),
+        h('label',{class:'f'},T('पर्यंत','To'),h('input',{type:'date',id:'bd_to',value:st.to,max:today(),onchange:e=>{st.to=e.target.value;draw()}}))),
+      h('b',null,T('काय लावायचं','Mark as')),
+      h('div',{class:'chips'},[['P',T('हजर','Present')],['H',T('अर्धा दिवस','Half day')],['A',T('गैरहजर','Absent')],['L',T('पगारी रजा','Paid leave')],['',T('आपोआप (नोंद काढा)','Auto (clear)')]].map(([k,l])=>h('button',{class:'chip opt',id:'bdk_'+(k||'X'),'aria-pressed':String(st.k===k),onclick:()=>{st.k=k;draw()}},l))),
+      st.k==='P'||st.k==='H'?h('div',{class:'fields'},h('label',{class:'f'},T('आल्याची वेळ (रिकामी = नेहमीची)','In time (blank = usual)'),h('input',{type:'time',id:'bd_tin',value:st.tin,onchange:e=>st.tin=e.target.value})),
+        h('label',{class:'f'},T('End Day वेळ (ऐच्छिक)','End Day time (optional)'),h('input',{type:'time',id:'bd_tout',value:st.tout,onchange:e=>st.tout=e.target.value}))):'',
+      h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',class:'cbx',id:'bd_sun',checked:st.sun,onchange:e=>{st.sun=e.target.checked;draw()}}),T('रविवारही धरा (हजर = भरपाईचा रविवार)','Include Sundays (present = make-up Sunday)')),
+      h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',class:'cbx',id:'bd_over',checked:st.over,onchange:e=>{st.over=e.target.checked}}),T('आधी कर्मचाऱ्याने स्वतः लावलेली हजेरीही बदला','Also replace attendance the employee marked himself')),
+      early.length?h('div',{class:'card',style:'border-color:var(--warn,#d97706)'},h('div',{class:'small'},'⚠ '+early.map(nm).join(', ')+T(' — निवडलेल्या काही तारखा रुजू तारखेच्या आधीच्या आहेत. त्या हिशोबात धरल्या जात नाहीत.',' — some dates are before the joining date and are not counted.')),
+        h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',class:'cbx',id:'bd_join',checked:st.join,onchange:e=>{st.join=e.target.checked}}),T('रुजू तारीख पहिल्या निवडलेल्या दिवसावर आणा','Move joining date to the first chosen day'))):'',
+      h('label',{class:'f'},T('कारण / शेरा (सक्तीचं)','Reason / remark (compulsory)'),h('textarea',{id:'bd_note',rows:2,value:st.note,oninput:e=>st.note=e.target.value})),
+      h('label',{class:'f'},'🔒 '+T('सुरक्षेसाठी ॲडमिन पासवर्ड पुन्हा टाका','For safety, type the admin password again'),h('input',{type:'password',id:'bd_pw',autocomplete:'current-password',value:st.pw||'',oninput:e=>st.pw=e.target.value})),
+      h('div',{class:'small muted',id:'bd_cnt'},wd.length+T(' दिवस × ',' days × ')+st.uids.size+T(' कर्मचारी',' staff')+(days.length>=366?T(' (एका वेळी जास्तीत जास्त 12 महिने)',' (max 12 months at once)'):'')+' · '+[...new Set(wd.map(ymOf))].length+T(' महिने',' months')));
+    f.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'bd_go',disabled:st.busy,onclick:async()=>{
+      if(!st.uids.size){toast(T('कर्मचारी निवडा','Choose employees'),true);return}if(!wd.length){toast(T('तारीख निवडा','Choose dates'),true);return}
+      if(wd.some(d=>d>today())){toast(T('पुढच्या तारखेची हजेरी लावता येत नाही','Future dates not allowed'),true);return}
+      if(!st.note.trim()){toast(T('कारण लिहा','Write the reason'),true);return}
+      if(!st.pw){toast(T('ॲडमिन पासवर्ड टाका','Type the admin password'),true);return}
+      st.busy=true;draw();const tok=await bdAuth(st.pw);st.pw='';if(!tok){st.busy=false;draw();return}
+      const n=await bdSave(st,wd,tok);st.busy=false;
+      if(n>=0){toast('✅ '+n+T(' नोंदी सेव्ह झाल्या',' entries saved'));closeSheet();schedule();bdHisaab([...st.uids],[...new Set(wd.map(ymOf))])}else draw()}},st.busy?T('सेव्ह होत आहे…','Saving…'):'✅ '+T('सेव्ह करा','Save')))})}
+/* पासवर्ड पुन्हा तपासून नवा (ताजा) टोकन घ्या; सर्व्हर मागील हजेरीसाठी फक्त 15 मिनिटांतला ताजा टोकनच मानतो */
+async function bdPost(body){const r=await fetch((window.WEB_CFG||{}).api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});return r.json()}
+async function bdAuth(pw){try{const j=await bdPost({op:'login',phone:'admin',pin:pw});if(j&&j.ok&&j.role==='admin')return j.tok;toast((j&&j.error)||T('पासवर्ड चुकीचा आहे','Wrong password'),true)}catch(e){toast(T('नेट तपासा','Check the internet'),true)}return null}
+async function bdWr(tok,path,data){try{const j=await bdPost({op:'set',tok,path,data});if(j&&j.ok)return true;toast((j&&j.error)||T('सेव्ह झालं नाही','Could not save'),true)}catch(e){toast(T('नेट तपासा','Check the internet'),true)}return false}
+async function bdSave(st,wd,tok){let n=0;const at=new Date().toISOString(),note=st.note.trim();
+  for(const uid of st.uids){const sl=S.sal[uid]||{};
+    if(st.join&&sl.from&&wd[0]<sl.from){const doc={...sl,from:wd[0]};if(!(await wr('sal/'+uid,doc)))return -1;S.sal[uid]=doc}
+    const yms=[...new Set(wd.map(ymOf))];
+    for(const ym of yms){const ds=wd.filter(d=>ymOf(d)===ym);
+      const aid=uid+'_'+ym,adj={...((S.adj[aid]||{}).days||{})},att={...((((S.att[uid]||{})[ym])||{}).days||{})};let ca=false,cj=false;
+      for(const d of ds){const own=att[d]&&!att[d].bd;if(own&&!st.over)continue;const sun=dowOf(d)===0,prev=own?att[d]:(att[d]&&att[d].bd&&att[d].bd.prev)||null;
+        if(st.k==='P'||st.k==='H'){if(sun){adj[d]='C';ca=true}else{if(adj[d]){delete adj[d];ca=true}}
+          const r={t:st.tin||rulesOf(uid).start||'09:00',bd:{by:'admin',at,note,k:st.k}};if(prev)r.bd.prev=prev;if(st.k==='H')r.half=true;if(st.tout)r.end={t:st.tout};att[d]=r;cj=true}
+        else if(st.k==='A'||st.k==='L'){if(sun)continue;adj[d]=st.k;ca=true;if(att[d]&&att[d].bd){if(att[d].bd.prev)att[d]=att[d].bd.prev;else delete att[d];cj=true}}
+        else{if(adj[d]){delete adj[d];ca=true}if(att[d]&&att[d].bd){if(att[d].bd.prev)att[d]=att[d].bd.prev;else delete att[d];cj=true}}
+        n++}
+      if(cj){if(!(await bdWr(tok,'att/'+uid+'/m/'+ym,{days:att})))return -1;(S.att[uid]=S.att[uid]||{})[ym]={days:att}}
+      if(ca){if(!(await wr('adj/'+aid,{days:adj})))return -1;S.adj[aid]={days:adj}}}}
+  return n}
+/* ---------- कर्मचाऱ्यानुसार ऑफिस ठिकाण (फक्त ॲडमिन) ---------- */
+function offSheet(uid){if(!ADMIN)return;const st={oid:(officeOf(uid)||{}).id||'',gm:gmode(uid),nn:'',nm:100,loc:null,busy:false};
+  openSheet('📍 '+nm(uid)+' · '+T('ऑफिस ठिकाण','Office location'),(b,f,draw)=>{const O=OFFS();
+    b.append(h('div',{class:'small muted'},T('हा कर्मचारी कोणत्या ऑफिसजवळ हजेरी आणि End Day लावेल ते निवडा.','Choose the office near which this employee marks attendance and End Day.')),
+      h('b',null,T('ऑफिस','Office')),
+      O.length?h('div',{class:'chips'},O.map(o=>h('button',{class:'chip opt',id:'ofo_'+o.id,'aria-pressed':String(st.oid===o.id),onclick:()=>{st.oid=o.id;draw()}},o.name+' ('+(num(o.m)||100)+' m)'))):h('div',{class:'muted'},T('अजून ऑफिस नाही. खाली नवीन बनवा.','No office yet. Create one below.')),
+      h('b',null,T('जागेची अट','Location rule')),
+      h('div',{class:'chips'},[['near',T('ऑफिसजवळच','Only near office')],['any',T('कुठूनही (फिरतीवर)','Anywhere (field)')],['off',T('अट बंद','Rule off')]].map(([v,l])=>h('button',{class:'chip opt',id:'ofg_'+v,'aria-pressed':String(st.gm===v),onclick:()=>{st.gm=v;draw()}},l))),
+      h('div',{class:'card flat'},h('b',null,'➕ '+T('नवीन ऑफिस ठिकाण (आत्ता जिथे उभे आहात ती जागा)','New office location (where you stand now)')),
+        h('div',{class:'fields'},h('label',{class:'f'},T('नाव','Name'),h('input',{id:'ofn',value:st.nn,placeholder:T('उदा. गोडाऊन','e.g. Godown'),oninput:e=>st.nn=e.target.value})),
+          h('label',{class:'f'},T('अंतर (मीटर)','Radius (m)'),h('input',{id:'ofm',type:'number',inputmode:'numeric',value:st.nm,oninput:e=>st.nm=num(e.target.value)}))),
+        h('div',{class:'row'},h('button',{class:'btn sm',id:'ofloc',disabled:st.busy,onclick:async()=>{st.busy=true;draw();const l=await getLoc();st.busy=false;if(!l){toast(T('जागा मिळाली नाही. GPS चालू करा.','Could not get location. Turn on GPS.'),true);draw();return}st.loc=l;draw()}},st.busy?T('जागा घेत आहे…','Getting location…'):'📍 '+T('ही जागा घ्या','Use this spot')),
+          st.loc?h('span',{class:'small'},'✓ '+st.loc.lat.toFixed(5)+', '+st.loc.lng.toFixed(5)+' (±'+Math.round(st.loc.acc||0)+' m) ',mapLink(st.loc)):'')));
+    f.append(h('button',{class:'btn',onclick:closeSheet},T('रद्द','Cancel')),h('button',{class:'btn primary',id:'of_save',onclick:async()=>{
+      let offs=OFFS().map(o=>({...o})),oid=st.oid;
+      if(st.loc){if(!st.nn.trim()){toast(T('नवीन ऑफिसचं नाव लिहा','Name the new office'),true);return}
+        const no={id:offs.length?'o'+Date.now().toString(36):'head',name:st.nn.trim(),lat:st.loc.lat,lng:st.loc.lng,m:Math.max(20,num(st.nm)||100)};offs.push(no);oid=no.id}
+      if(st.gm==='near'&&!offs.length){toast(T('आधी ऑफिस ठिकाण बनवा','Create an office first'),true);return}
+      const rd={...S.roles,offices:offs,loc:offs[0]?{lat:offs[0].lat,lng:offs[0].lng,m:offs[0].m}:(S.roles.loc||null),oid:{...(S.roles.oid||{}),[uid]:oid||''},gm:{...(S.roles.gm||{}),[uid]:st.gm},geo:{...(S.roles.geo||{}),[uid]:st.gm==='near'}};
+      if(await wr('roles/main',rd)){S.roles=rd;toast(T('सेव्ह झालं ✅','Saved ✅'));closeSheet();schedule()}}},T('सेव्ह करा','Save')))})}
+function bdHisaab(uids,yms){if(!ADMIN)return;const st={ym:yms.slice().sort().pop()||ymOf(today()),uids:uids.filter(u=>S.sal[u])};
+  openSheet('🧮 '+T('पगार हिशोब','Pay calculation'),(b,f,draw)=>{
+    b.append(h('div',{class:'row sb'},h('button',{class:'btn sm',id:'bh_prev',onclick:()=>{st.ym=addMonth(st.ym,-1);draw()}},'◀'),h('b',null,monthName?monthName(st.ym):st.ym),h('button',{class:'btn sm',id:'bh_next',disabled:st.ym>=ymOf(today()),onclick:()=>{st.ym=addMonth(st.ym,1);draw()}},'▶')),
+      st.uids.length?h('div',{style:'display:flex;flex-direction:column;gap:10px'},st.uids.map(uid=>{const d=slipData(uid,st.ym),s=d.s;
+        return h('div',{class:'card',id:'bh_'+uid},h('div',{class:'row sb'},h('b',null,d.name),h('span',{class:'pill sun'},d.code)),
+          h('table',null,h('tbody',null,
+            h('tr',null,h('td',null,T('मासिक पगार','Monthly salary')),h('td',{class:'r'},inr(s.monthly))),
+            h('tr',null,h('td',null,T('महिन्याचे दिवस · एका दिवसाचा पगार','Days in month · per day')),h('td',{class:'r'},s.days+' · '+inr(r2(s.rate)))),
+            h('tr',null,h('td',null,T('हजर / अर्धा / रजा / रविवार','Present / half / leave / Sunday')),h('td',{class:'r'},s.P+' / '+s.H+' / '+s.L+' / '+s.S)),
+            h('tr',null,h('td',null,T('गैरहजर','Absent')),h('td',{class:'r'},String(s.A))),
+            h('tr',null,h('td',null,T('पगारी दिवस','Paid days')+(d.prov?' ('+T('आजपर्यंत','till today')+')':'')),h('td',{class:'r'},h('b',null,String(s.paid)))),
+            h('tr',null,h('td',null,T('कमाई','Earned')),h('td',{class:'r'},inr(d.earned))),
+            h('tr',null,h('td',null,T('उचल','Advance')),h('td',{class:'r'},'− '+inr(d.a))),
+            h('tr',null,h('td',null,T('खरेदी + दंड','Purchases + penalties')),h('td',{class:'r'},'− '+inr(d.pu+d.pe))),
+            h('tr',null,h('td',null,h('b',null,T('देय पगार','Payable'))),h('td',{class:'r',style:'color:'+(d.net<0?'var(--bad)':'var(--good)')},h('b',null,(d.net<0?'−':'')+inr(Math.abs(d.net))))))),
+          h('div',{class:'row',style:'margin-top:6px'},h('button',{class:'btn sm',onclick:()=>{closeSheet();bdSheet(uid)}},'📅 '+T('हजेरी लावा','Add attendance')),h('button',{class:'btn sm',onclick:()=>{closeSheet();openSlip(uid)}},'📄 '+T('पगार स्लिप','Salary slip'))))})):h('div',{class:'empty'},T('पगार ठरलेले कर्मचारी नाहीत','No employees with salary')))})}
 function adminReqs(){const pl=pendingLeave(),pa=pendingAdv(),ps=pendingSun();
   const lc=pl.map(r=>h('div',{class:'card'},h('div',{class:'row sb'},h('b',null,nm(r.uid)),h('span',{class:'small muted'},fmtD(r.at.slice(0,10)))),
     h('div',null,fmtD(r.from)+(r.to!==r.from?' → '+fmtD(r.to):'')+' · '+r.days+T(' दिवस',' days')),r.reason?h('div',{class:'muted'},r.reason):'',
