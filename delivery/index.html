@@ -1773,7 +1773,7 @@ function admBillsCard(R){
   let list;
   if(q)list=Object.values(S.bills).filter(b=>norm(b.party+' '+b.inv+' '+nmList(b)).includes(q)).sort((a,b)=>(b.deliveryDate||b.date||'').localeCompare(a.deliveryDate||a.date||'')).slice(0,100);
   else list=day.filter(CF[cat]||CF.pend).sort((a,b)=>uName(a.assignedTo).localeCompare(uName(b.assignedTo))||a.party.localeCompare(b.party));
-  const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं'};
+  const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं',rs:'🔁 Reschedule बिलं'};
   const tile=(l,k,cls)=>h('button',{type:'button',class:'kpi '+({all:'kb',done:'kg',can:'kr',pend:'ka'}[k]||'')+' '+(cls||''),id:'akt_'+k,'aria-pressed':String(!q&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!q&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.aq='';V.acat=k;schedule()}},h('div',{class:'l'},l),h('div',{class:'v'},cnt(k)));
   return h('div',{class:'card',id:'adm_bills'},h('h3',null,tx('बिलं (डिलिव्हरी तारीख:')+' '+rgText(R)+')'),
     h('div',{class:'grid cgrid',style:'margin-top:6px'},tile('एकूण','all'),tile('डिलिव्हर्ड','done','good'),tile('कॅन्सल','can','bad'),tile('बाकी','pend')),
@@ -3117,17 +3117,17 @@ function todayView(){
   const key2=b=>sr(b)!=null?sr(b):1000+rk(b)*100;
   let mine=Object.values(S.bills).filter(b=>mineB(b,ME.id)&&inR(b.deliveryDate,R)).sort((a,b)=>useRoute?(key2(a)-key2(b)||a.party.localeCompare(b.party)):a.party.localeCompare(b.party));
   const all0=mine;
-  const cat=V.tcat||'pend',CF={all:()=>true,pend:b=>!b.outcome,done:b=>b.outcome==='delivered',can:b=>b.outcome==='cancelled'};
+  const cat=V.tcat||'pend',CF={all:()=>true,pend:b=>!b.outcome,done:b=>b.outcome==='delivered',can:b=>b.outcome==='cancelled',rs:b=>!!b.resch};
   if(V.tq){const q=norm(V.tq);mine=mine.filter(b=>norm(b.party+' '+b.inv).includes(q)||(b.items||[]).some(x=>norm(x.name+' '+(x.code||'')).includes(q)))}else mine=mine.filter(CF[cat]||CF.pend);
-  const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं'};
+  const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं',rs:'🔁 Reschedule बिलं'};
   const tile=(l,v,k,cls,sub)=>h('button',{type:'button',class:'kpi '+({all:'kb',done:'kg',can:'kr',pend:'ka'}[k]||'')+' '+(cls||''),id:'kt_'+k,'aria-pressed':String(!V.tq&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!V.tq&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.tq='';V.tcat=k;schedule();setTimeout(()=>{const e=document.getElementById('cat_head');e&&e.scrollIntoView({behavior:'smooth',block:'start'})},60)}},h('div',{class:'l'},l),h('div',{class:'v'},v),sub?h('div',{class:'s'},sub):'');
   const t={n:all0.length,del:all0.filter(b=>b.outcome==='delivered').length,can:all0.filter(b=>b.outcome==='cancelled').length};
-  t.pend=t.n-t.del-t.can;
+  t.pend=t.n-t.del-t.can;t.rs=all0.filter(b=>b.resch).length;
   return h('div',{style:'display:contents'},
     h('h2',null,'आजची बिलं'),hvBanner(),h('div',{class:'card flat'},rangePick('dd',true)),
     h('input',{id:'tq',placeholder:T('🔍 दुकान, बिल नंबर किंवा SKU शोधा','🔍 Search shop, bill no. or SKU'),value:V.tq||'',oninput:e=>{V.tq=e.target.value;schedule()}}),
     all0.length?h('button',{class:'btn',id:'my_pd',onclick:()=>pdSheet({basis:'del',date:R.to,uid:ME.id,ids:R.from===R.to?null:all0.map(b=>b.id)})},'📦 '+T('माझी Pick List / Dispatch List','My Pick List / Dispatch List')):'',
-    h('div',{class:'grid cgrid'},tile('एकूण बिलं',t.n,'all'),tile('डिलिव्हर',t.del+' / '+t.n,'done',t.del?'good':''),tile('कॅन्सल',t.can,'can',t.can?'bad':''),tile('बाकी',t.pend,'pend')),
+    h('div',{class:'grid cgrid'},tile('एकूण बिलं',t.n,'all'),tile('डिलिव्हर',t.del+' / '+t.n,'done',t.del?'good':''),tile('कॅन्सल',t.can,'can',t.can?'bad':'',t.can?T('Reschedule इथून','Reschedule from here'):''),t.rs?tile('🔁 Reschedule',t.rs,'rs'):'',tile('बाकी',t.pend,'pend')),
     h('label',{class:'row card flat',style:'gap:10px'},h('input',{type:'checkbox',id:'at_off',checked:!!F.atOffice,onchange:e=>{F.atOffice=e.target.checked;schedule()}}),h('span',null,'🏢 मी ऑफिसमधून नोंद करत आहे (दुकानाची जागा सेव्ह करू नको)')),
     locChipUser(),
     h('h3',{id:'cat_head',style:'margin:6px 0 0'},V.tq?tx('शोध निकाल (सर्व बिलं)')+' · '+mine.length:tx(CL[cat])+' · '+mine.length),
