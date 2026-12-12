@@ -757,7 +757,8 @@ function adminEmps(){const ym=ymOf(today());
   const cur=all.filter(e=>!isLeft(e.id)),old=all.filter(e=>isLeft(e.id));
   return h('div',{style:'display:flex;flex-direction:column;gap:12px'},
     h('div',{class:'card',style:'border:2px dashed var(--line)'},h('div',{class:'row sb'},h('div',null,h('b',null,'📅 '+T('मागील तारखेची हजेरी आणि हिशोब','Back-dated attendance and pay')),h('div',{class:'small muted'},T('फक्त ॲडमिन: मागच्या दिवसांची हजेरी लावा आणि त्या महिन्याचा पगार हिशोब पहा.','Admin only: fill past days and see that month\'s pay calculation.'))),
-      h('div',{class:'row'},h('button',{class:'btn sm primary',id:'bd_open',onclick:()=>bdSheet()},'📅 '+T('मागील हजेरी लावा','Add past attendance')),h('button',{class:'btn sm',id:'bd_hs',onclick:()=>bdHisaab(cur.filter(e=>e.sal).map(e=>e.id),[ymOf(today())])},'🧮 '+T('हिशोब पहा','See pay calc'))))),
+      h('div',{class:'row'},h('button',{class:'btn sm primary',id:'bd_open',onclick:()=>bdSheet()},'📅 '+T('मागील हजेरी लावा','Add past attendance')),h('button',{class:'btn sm',id:'bd_hs',onclick:()=>bdHisaab(cur.filter(e=>e.sal).map(e=>e.id),[ymOf(today())])},'🧮 '+T('हिशोब पहा','See pay calc')),
+        h('button',{class:'btn sm',id:'bd_adv',onclick:()=>bdAdvSheet()},'💵 '+T('मागील उचल','Past advance')),h('button',{class:'btn sm',id:'bd_pen',onclick:()=>bdLedPick('pen')},'⚠️ '+T('मागील दंड','Past penalty')),h('button',{class:'btn sm',id:'bd_pur',onclick:()=>bdLedPick('pur')},'🛒 '+T('मागील खरेदी','Past purchase'))))),
     h('div',{class:'card'},h('h3',null,'👥 '+T('कर्मचारी आणि पगार','Employees and salary')+' ('+cur.length+')'),cur.length?cur.map(row):h('div',{class:'empty'},T('अजून कर्मचारी नाहीत.','No employees yet.'))),
     old.length?h('div',{class:'card'},h('h3',null,'📁 '+T('आधीचे कर्मचारी','Former employees')+' ('+old.length+')'),h('div',{class:'small muted'},T('रुजू झाल्यापासून सोडेपर्यंतचा सगळा डेटा जपलेला आहे. ⬇ दाबून पूर्ण इतिहास Excel मध्ये मिळेल.','All data from joining to exit is kept. Tap ⬇ for the full history in Excel.')),old.map(row)):'')}
 function empHero(){const t=today(),me=S.emps[UID]||{},st=dayStatus(UID,t),first=String(me.name||'').split(' ')[0];
@@ -936,13 +937,47 @@ function mapPick(o){return new Promise(done=>{const has=o&&o.lat!==''&&o.lat!=nu
     mk=L.marker([st.lat,st.lng],{draggable:true,icon:L.divIcon({className:'',html:'<div style="position:absolute;left:-17px;top:-31px;width:34px;text-align:center;font-size:30px;line-height:34px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))">📍</div>',iconSize:[0,0]})}).addTo(map);cir=L.circle([st.lat,st.lng],{radius:st.m,color:'#0b6e5f',weight:2,fillOpacity:.12}).addTo(map);
     mk.on('dragend',()=>{const p=mk.getLatLng();setP(p.lat,p.lng,false)});map.on('click',e=>setP(e.latlng.lat,e.latlng.lng,false));setTimeout(()=>map.invalidateSize(),150)})
    .catch(()=>{mapEl.replaceChildren(h('div',{class:'empty',style:'padding:20px'},T('नकाशा उघडला नाही (नेट तपासा). तरीही वर Google Maps लिंक पेस्ट करून ठिकाण घेता येईल.','Map did not load (check internet). You can still paste a Google Maps link above.')))})})}
+/* 💵 मागील तारखेची उचल (फक्त ॲडमिन, पासवर्डसह) + दंड/खरेदी शॉर्टकट */
+function bdLedPick(kind){if(!ADMIN)return;openSheet((kind==='pen'?'⚠️ '+T('मागील दंड','Past penalty'):'🛒 '+T('मागील खरेदी','Past purchase'))+' — '+T('कर्मचारी निवडा','Pick employee'),(b)=>{
+  b.append(h('div',{class:'small muted'},T('पुढच्या पानावर मागची तारीख टाका. त्या महिन्याच्या पगारातून कापलं जाईल.','On the next page set the past date. It is deducted from that month\'s pay.')),h('div',{style:'display:flex;flex-direction:column;gap:6px;margin-top:8px'},empList().filter(e=>!isLeft(e.id)).map(e=>h('button',{class:'btn',id:'bdl_'+e.id,style:'justify-content:flex-start',onclick:()=>{closeSheet();setTimeout(()=>ledSheet(e.id,kind,null),30)}},e.name))))})}
+function bdAdvSheet(){if(!ADMIN)return;const st={uid:'',amt:'',date:addDays(today(),-1),reason:'',n:1,pw:'',busy:false};
+  openSheet('💵 '+T('मागील तारखेची उचल','Past-dated advance'),(b,f,draw)=>{const E=empList().filter(e=>!isLeft(e.id));
+    b.append(h('div',{class:'small muted'},T('आधी दिलेली उचल इथे नोंदवा. ती आपोआप मंजूर होईल आणि त्या तारखेच्या महिन्याच्या पगारातून (किंवा हप्त्यांनी) कापली जाईल.','Record an advance given earlier. It is auto-approved and deducted from that month\'s pay (or in instalments).')),
+      h('label',{class:'f'},T('कर्मचारी','Employee'),h('select',{id:'ba_u',onchange:e=>{st.uid=e.target.value}},h('option',{value:''},'—'),E.map(e=>h('option',{value:e.id,selected:st.uid===e.id},e.name)))),
+      h('div',{class:'fields'},h('label',{class:'f'},T('रक्कम ₹','Amount ₹'),h('input',{id:'ba_a',type:'number',inputmode:'numeric',value:st.amt,oninput:e=>st.amt=e.target.value})),
+        h('label',{class:'f'},T('उचल दिल्याची तारीख','Date given'),h('input',{id:'ba_d',type:'date',value:st.date,max:today(),onchange:e=>st.date=e.target.value})),
+        h('label',{class:'f'},T('कशी कापायची','How to deduct'),h('select',{id:'ba_n',onchange:e=>st.n=+e.target.value},[1,2,3,4,5,6,8,10,12].map(n=>h('option',{value:n,selected:st.n===n},n===1?T('एकदम (त्याच महिन्यात)','All at once (that month)'):n+T(' महिन्यांचे हप्ते',' monthly instalments')))))),
+      h('label',{class:'f'},T('कारण','Reason'),h('input',{id:'ba_r',value:st.reason,oninput:e=>st.reason=e.target.value})),
+      h('label',{class:'f'},'🔐 '+T('ॲडमिन पासवर्ड','Admin password'),h('input',{id:'ba_pw',type:'password',autocomplete:'off',oninput:e=>st.pw=e.target.value})));
+    f.append(h('button',{class:'btn primary',id:'ba_go',disabled:st.busy,onclick:async()=>{const a=num(st.amt),ym=ymOf(st.date||'');
+      if(!st.uid){toast(T('कर्मचारी निवडा','Pick an employee'),true);return}if(a<=0){toast(T('रक्कम टाका','Enter amount'),true);return}if(!st.date||st.date>today()){toast(T('तारीख तपासा','Check the date'),true);return}
+      if(isLocked(ym)){toast('🔒 '+monthName(ym)+T(' लॉक आहे. आधी अनलॉक करा.',' is locked. Unlock first.'),true);return}if(!st.pw){toast(T('पासवर्ड टाका','Type the password'),true);return}
+      st.busy=true;draw();const tok=await bdAuth(st.pw);st.pw='';if(!tok){st.busy=false;draw();return}
+      const id='a'+Date.now().toString(36),at=st.date+'T06:30:00.000Z',rq={amount:a,reason:(st.reason||'').trim()||T('मागील उचल','Past advance'),at,byAdmin:true};
+      const dc={uid:st.uid,kind:'adv',status:'approved',paid:true,note:T('ॲडमिनने मागील तारखेने नोंदवली','Recorded by admin (past date)'),by:'admin',at,receipt:'ADV-'+st.date.replace(/-/g,'')+'-'+id.slice(-4).toUpperCase()};
+      if(await bdWr(tok,'adv/'+st.uid+'/r/'+id,rq)&&await bdWr(tok,'dec/'+st.uid+'_'+id,dc)){(S.adv[st.uid]=S.adv[st.uid]||{})[id]=rq;S.dec[st.uid+'_'+id]=dc;
+        if(st.n>1){const sc=emiSplit(a,st.n,ym),ed={uid:st.uid,id,sched:sc,n:st.n,from:ym,by:'admin',at:new Date().toISOString()};if(await bdWr(tok,'emi/'+st.uid+'_'+id,ed))S.emi[st.uid+'_'+id]=ed}
+        toast('✅ '+T('उचल नोंदवली: ','Advance recorded: ')+inr(a)+' · '+monthName(ym));closeSheet();schedule()}else{st.busy=false;draw()}}},T('सेव्ह करा','Save')))})}
+/* ✏️ एखाद्या महिन्याचा पगार थेट बदला */
+function salMonthSheet(uid,ym,after){if(!ADMIN)return;const cur=S.sal[uid]||{},st={amt:salFor(uid,ym),mode:'on',busy:false};
+  openSheet('✏️ '+nm(uid)+' · '+monthName(ym),(b,f,draw)=>{
+    b.append(h('label',{class:'f'},T('मासिक पगार ₹','Monthly salary ₹'),h('input',{id:'sm_a',type:'number',inputmode:'numeric',value:st.amt,oninput:e=>st.amt=e.target.value})),
+      h('div',{class:'chips',style:'margin-top:8px'},[['on',T(monthName(ym)+' पासून पुढे सगळे महिने','From '+monthName(ym)+' onwards')],['one',T('फक्त '+monthName(ym),'Only '+monthName(ym))]].map(([k,l])=>h('button',{class:'chip opt',id:'sm_'+k,'aria-pressed':String(st.mode===k),onclick:()=>{st.mode=k;draw()}},l))),
+      h('div',{class:'small muted',style:'margin-top:6px'},T('सध्या: ','Now: ')+((cur.hist||[]).length?cur.hist.map(x=>monthName(x.ym)+' '+inr(x.monthly)).join(' → '):inr(cur.monthly||0))));
+    f.append(h('button',{class:'btn primary',id:'sm_go',disabled:st.busy,onclick:async()=>{const a=num(st.amt);if(a<=0){toast(T('पगार टाका','Enter salary'),true);return}
+      const cm=ymOf(today()),base=(cur.hist||[]).length?cur.hist.map(x=>({ym:x.ym,monthly:num(x.monthly)})):[{ym:ymOf(cur.from||(ym+'-01')),monthly:num(cur.monthly)}];
+      let hist;if(st.mode==='on')hist=base.filter(x=>x.ym<ym).concat([{ym,monthly:a}]);
+      else{const nx=addMonth(ym,1),after=salForDoc(cur,nx);hist=base.filter(x=>x.ym!==ym&&x.ym!==nx).concat([{ym,monthly:a}]);if(nx<=cm&&!base.some(x=>x.ym===nx))hist.push({ym:nx,monthly:after});else if(base.some(x=>x.ym===nx))hist.push(base.find(x=>x.ym===nx))}
+      hist=[...new Map(hist.map(x=>[x.ym,x])).values()].sort((x,y)=>x.ym.localeCompare(y.ym));const nd={...cur,hist,monthly:salForDoc({hist},cm)};
+      const lk=Object.keys(S.lock||{}).filter(m=>salForDoc(cur,m)!==salForDoc(nd,m));if(lk.length){toast('🔒 '+monthName(lk[0])+T(' लॉक आहे. आधी अनलॉक करा.',' is locked. Unlock first.'),true);return}
+      st.busy=true;draw();if(await wr('sal/'+uid,{hist,monthly:nd.monthly},true)){S.sal[uid]=nd;toast('✅ '+monthName(ym)+': '+inr(salForDoc(nd,ym)));closeSheet();schedule();if(after)setTimeout(()=>bdHisaab([uid],[ym]),50)}else{st.busy=false;draw()}}},T('सेव्ह करा','Save')))})}
 function bdHisaab(uids,yms){if(!ADMIN)return;const st={ym:yms.slice().sort().pop()||ymOf(today()),uids:uids.filter(u=>S.sal[u])};
   openSheet('🧮 '+T('पगार हिशोब','Pay calculation'),(b,f,draw)=>{
     b.append(h('div',{class:'row sb'},h('button',{class:'btn sm',id:'bh_prev',onclick:()=>{st.ym=addMonth(st.ym,-1);draw()}},'◀'),h('b',null,monthName?monthName(st.ym):st.ym),h('button',{class:'btn sm',id:'bh_next',disabled:st.ym>=ymOf(today()),onclick:()=>{st.ym=addMonth(st.ym,1);draw()}},'▶')),
       st.uids.length?h('div',{style:'display:flex;flex-direction:column;gap:10px'},st.uids.map(uid=>{const d=slipData(uid,st.ym),s=d.s;
         return h('div',{class:'card',id:'bh_'+uid},h('div',{class:'row sb'},h('b',null,d.name),h('span',{class:'pill sun'},d.code)),
           h('table',null,h('tbody',null,
-            h('tr',null,h('td',null,T('मासिक पगार','Monthly salary')),h('td',{class:'r'},inr(s.monthly))),
+            h('tr',null,h('td',null,T('मासिक पगार','Monthly salary'),h('div',{class:'small muted'},(S.sal[uid].hist||[]).length?T('इतिहास: ','History: ')+S.sal[uid].hist.map(x=>monthName(x.ym)+' '+inr(x.monthly)).join(' → '):T('सगळ्या महिन्यांसाठी एकच पगार','Same salary for all months'))),h('td',{class:'r'},inr(s.monthly),' ',h('button',{class:'btn sm',id:'bh_sal_'+uid,onclick:()=>salMonthSheet(uid,st.ym,draw)},'✏️'))),
             h('tr',null,h('td',null,T('महिन्याचे दिवस · एका दिवसाचा पगार','Days in month · per day')),h('td',{class:'r'},s.days+' · '+inr(r2(s.rate)))),
             h('tr',null,h('td',null,T('हजर / अर्धा / रजा / रविवार','Present / half / leave / Sunday')),h('td',{class:'r'},s.P+' / '+s.H+' / '+s.L+' / '+s.S)),
             h('tr',null,h('td',null,T('गैरहजर','Absent')),h('td',{class:'r'},String(s.A))),
