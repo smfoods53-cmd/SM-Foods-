@@ -832,6 +832,12 @@ function bdSheet(pre){if(!ADMIN)return;const y=addDays(today(),-1);
     const wd=st.mode==='pick'?[...st.pick].filter(d=>d<=today()).sort():days.filter(d=>st.sun||dowOf(d)!==0);
     const early=[...st.uids].filter(u=>{const f=(S.sal[u]||{}).from;return f&&wd.some(d=>d<f)});
     b.append(h('div',{class:'small muted'},T('हे फक्त ॲडमिनला दिसतं. लावलेली हजेरी «✍ ॲडमिन» म्हणून नोंदली जाते आणि पगार हिशोबात लगेच धरली जाते.','Only admin sees this. Entries are marked «✍ admin» and counted in pay right away.')),
+      h('div',{class:'card flat',id:'bd_more',style:'padding:8px 10px;border-left:4px solid var(--accent)'},h('b',null,T('इतर मागील नोंदी (इथूनच)','Other past entries (from here)')),
+        h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-top:6px'},
+          h('button',{class:'btn sm',id:'bdm_adv',onclick:()=>{closeSheet();setTimeout(()=>bdAdvSheet(),30)}},'💵 '+T('मागील उचल','Past advance')),
+          h('button',{class:'btn sm',id:'bdm_pen',onclick:()=>{closeSheet();setTimeout(()=>bdLedPick('pen'),30)}},'⚠️ '+T('मागील दंड','Past penalty')),
+          h('button',{class:'btn sm',id:'bdm_pur',onclick:()=>{closeSheet();setTimeout(()=>bdLedPick('pur'),30)}},'🛒 '+T('मागील खरेदी / ऑफिस खरेदी','Past purchase')),
+          h('button',{class:'btn sm',id:'bdm_sal',onclick:()=>{const u=[...st.uids].filter(x=>S.sal[x]);closeSheet();setTimeout(()=>bdHisaab(u.length?u:empList().filter(e=>S.sal[e.id]&&!isLeft(e.id)).map(e=>e.id),[st.from?ymOf(st.from):ymOf(today())]),30)}},'🧮 '+T('हिशोब / ✏️ महिन्याचा पगार बदला','Pay calc / ✏️ change month salary')))),
       h('b',null,T('कर्मचारी','Employees')+' ('+st.uids.size+')'),
       h('div',{class:'row'},h('button',{class:'btn sm',id:'bd_all',onclick:()=>{if(st.uids.size===E.length)st.uids.clear();else E.forEach(e=>st.uids.add(e.id));draw()}},st.uids.size===E.length&&E.length?T('सगळे काढा','Clear all'):T('सगळे निवडा','Select all'))),
       h('div',{class:'chips'},E.length?E.map(e=>h('button',{class:'chip opt',id:'bdu_'+e.id,'aria-pressed':String(st.uids.has(e.id)),onclick:()=>{st.uids.has(e.id)?st.uids.delete(e.id):st.uids.add(e.id);draw()}},e.name)):h('span',{class:'muted'},T('आधी कर्मचाऱ्याचा पगार ठरवा','Set employee salary first'))),
