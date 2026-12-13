@@ -676,7 +676,7 @@ const errMsg=e=>{const c=e&&e.code;
 
 /* ---------- state ---------- */
 const ROLE={main:'मुख्य ॲडमिन',sub:'सब ॲडमिन',delivery:'डिलिव्हरीवाला',sales:'सेल्समन',viewer:'फक्त पाहणारा'};
-const S={bslip:{},bfmt:{},pinlog:{},rchk:{},task:{},taskr:{},hv:{},appr:{},coll:{},vy:{},bin:{},chg:{},cn:{},users:{},shops:{},skus:{},bills:{},exp:{},settle:{},ready:{},ownerFlag:false,canWrite:null};
+const S={stk:{},bslip:{},bfmt:{},pinlog:{},rchk:{},task:{},taskr:{},hv:{},appr:{},coll:{},vy:{},bin:{},chg:{},cn:{},users:{},shops:{},skus:{},bills:{},exp:{},settle:{},ready:{},ownerFlag:false,canWrite:null};
 let db=null,ME=null,XL=null,assetsApi=null,dlApi=null,booted=false;
 const V={bd:'',rg:{},bt:'bill',tab:null,date:today(),dd:today(),fil:'all',sel:new Set(),q:'',list:'users',setd:today(),expd:today()};
 const F={}; // form state that survives re-render
@@ -868,15 +868,16 @@ function render(){
   if(sessGuard())return;
   ensureSubs();const tabs=tabsFor();if(!tabs.some(t=>t[0]===V.tab))V.tab=tabs[0][0];
   document.body.classList.toggle('navmany',tabs.length>6);$('#navBox').replaceChildren(tabs.length>1?h('nav',{class:'nav'+(tabs.length>6?' many':''),'aria-label':'विभाग'},tabs.map(t=>h('button',{'aria-current':String(V.tab===t[0]),onclick:()=>{V.tab=t[0];schedule()}},TABIC[t[0]]?h('span',{class:'ti'},TABIC[t[0]]):'',t[1],navBadge(t[0]))),(isMain()||upOf(ME.id).search!==false)?h('button',{id:'fs_open',class:'fs_btn',onclick:fSearchSheet},h('span',{class:'ti'},'🔍'),T('शोधा','Search')):''):(isMain()||upOf(ME.id).search!==false)?h('nav',{class:'nav','aria-label':'विभाग'},h('button',{id:'fs_open',class:'fs_btn',onclick:fSearchSheet},h('span',{class:'ti'},'🔍'),T('शोधा','Search'))):'');
-  const views={rchk:rcView,task:taskView,sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
+  const views={stk:stkView,rchk:rcView,task:taskView,sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
   const banner=S.canWrite===false?h('div',{class:'card flat',style:'border-color:var(--warn)'},'तुम्हाला फक्त पाहता येईल. एंट्री सेव्ह करण्यासाठी ॲडमिनने तुम्हाला वापरण्याची परवानगी द्यावी लागेल.'):null;
   const roBan=RO()?h('div',{class:'card flat',id:'ro_ban',style:'border-color:var(--accent)'},'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.'):null;
+  try{if(S.bills&&Object.keys(S.bills).length){setTimeout(autoCarry,1500);delNudge();admNudge()}}catch(_){}
   app.replaceChildren(...[banner,roBan,syncBar(),verBanner(),V.tab==='today'||V.tab==='day'?bsBar():null,views[V.tab]()].filter(Boolean));
   try{bsPopCheck()}catch(_){}
   runCU();if(V.tab!==LASTTAB){LASTTAB=V.tab;app.classList.add('enter');clearTimeout(window.__enT);window.__enT=setTimeout(()=>app.classList.remove('enter'),700)}
   if(keep){const el=document.getElementById(keep.id);if(el){el.focus();try{if(keep.s!=null)el.setSelectionRange(keep.s,keep.e)}catch(_){}}}
 }
-const TABIC={rchk:'🏬',task:'📌',hv:'🤝',hvj:'🤝',sett:'✅',coll:'💸',vchk:'🔍',collj:'💸',dash:'📊',bills:'🧾',settle:'💰',exp:'📦',lists:'📋',today:'🚚',day:'🧮',sales:'📝'};
+const TABIC={stk:'📦',rchk:'🏬',task:'📌',hv:'🤝',hvj:'🤝',sett:'✅',coll:'💸',vchk:'🔍',collj:'💸',dash:'📊',bills:'🧾',settle:'💰',exp:'📦',lists:'📋',today:'🚚',day:'🧮',sales:'📝'};
 let LASTTAB=null;
 function navBadge(k){let n=0;
   if(k==='dash')n=apprItems().filter(x=>x.status==='pending').length;
@@ -889,7 +890,7 @@ function navBadge(k){let n=0;
 function runCU(){document.querySelectorAll('.cu[data-to]').forEach((el,i)=>{const to=el.dataset.to;if(!/^\d+$/.test(to))return;const key='cu|'+V.tab+'|'+i+'|'+to;if(CHSEEN.has(key))return;CHSEEN.add(key);const n=+to;if(n<2)return;const t0=performance.now();const f=t=>{const p=Math.min(1,(t-t0)/700);el.textContent=String(Math.round(n*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(f)};el.textContent='0';requestAnimationFrame(f)})}
 function tabsFor(){const all=tabsRole(ME.role,true),hide=new Set(isMain()?[]:(upOf(ME.id).hide||[]));const t=all.filter(x=>!hide.has(x[0]));return t.length?t:all.slice(0,1)}
 function tabsRole(role,live){
-  if(role==='main'||role==='sub')return[['dash',T('डॅशबोर्ड','Dashboard')],['task','Tasks'],['bills',T('बिलं','Bills')],['rchk',T('माल तपासणी','Goods check')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
+  if(role==='main'||role==='sub')return[['dash',T('डॅशबोर्ड','Dashboard')],['task','Tasks'],['bills',T('बिलं','Bills')],['rchk',T('माल तपासणी','Goods check')],['stk',T('स्टॉक','Stock')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
   if(role==='delivery')return[['today','आजची बिलं'],['task',T('माझे Tasks','My tasks')],['hvj',T('बिल स्वीकृती','Accept bills')],['day','दिवसाचा हिशोब'],...(!live||myWork().length?[['collj',T('वसुली','Collection')]]:[])];
   if(role==='sales')return[['sales','एक्सपायरी नोंद'],['task',T('माझे Tasks','My tasks')]];
   return[['dash','डॅशबोर्ड'],['task',T('माझे Tasks','My tasks')]];
@@ -931,7 +932,7 @@ const daysSince=ms=>ms?Math.max(0,Math.floor((Date.now()-ms)/864e5)):0;
 const unsettled=()=>Object.values(S.bills).filter(b=>!b.settled);
 let SUBD={};
 function ensureSubs(){if(!db||!ME)return;
-  if(isAdm()&&!SUBD.a){SUBD.a=1;['appr','vy','coll','hv'].forEach(c=>subscribe(c,false));subscribe('rchk',true);subscribe('bfmt',false);if(isMain())subscribe('pinlog',false);hvPurgeDaily()}
+  if(isAdm()&&!SUBD.a){SUBD.a=1;['appr','vy','coll','hv'].forEach(c=>subscribe(c,false));subscribe('rchk',true);subscribe('bfmt',false);subscribe('stk',false);if(isMain())subscribe('pinlog',false);hvPurgeDaily()}
   if(ME.role==='delivery'&&!SUBD.d){SUBD.d=1;subscribe('coll',false);subscribe('hv',false)}}
 /* ---- सेटल तपासणी: चार गोष्टी ---- */
 function settleCheck(b){const why=[];
@@ -1117,7 +1118,7 @@ const collDoc=k=>(S.coll||{})[ckId(k)];
 function dueBills(R){return Object.values(S.bills).filter(b=>dueOf(b)>0&&(!R||R.all||inR(b.date,R)))}
 function shopAgg(list){const M={};list.forEach(b=>{const k=skey(b);const s=M[k]||(M[k]={key:k,name:b.party,due:0,n:0,old:0,bills:[]});s.due=r2(s.due+dueOf(b));s.n++;s.old=Math.max(s.old,ageOf(b));s.bills.push(b)});return Object.values(M)}
 function shopRisk(b){const k=skey(b);let due=0,old=0;Object.values(S.bills).forEach(x=>{if(x.id!==b.id&&skey(x)===k){const d=dueOf(x);if(d>0){due+=d;old=Math.max(old,ageOf(x))}}});
-  const lim=num(CFG().credLim),days=CFG().credDays==null?30:num(CFG().credDays);const breach=(lim>0&&due>lim)||(days>0&&due>0&&old>days);return{due:r2(due),old,breach}}
+  const sh=S.shops[b.shopId]||{},lim=num(sh.lim)>0?num(sh.lim):num(CFG().credLim),days=CFG().credDays==null?30:num(CFG().credDays);const breach=(lim>0&&due>lim)||(days>0&&due>0&&old>days);return{due:r2(due),old,breach}}
 const riskTxt=r=>T('⚠ या दुकानाची थकबाकी ','⚠ Outstanding of this shop ')+inr(r.due)+T(' (सगळ्यात जुनं ',' (oldest ')+r.old+T(' दिवसांचं)',' days)');
 async function recPay(b,amt,mode,note){amt=r2(num(amt));const d=dueOf(b);
   if(!(amt>0)){toast(T('रक्कम भरा','Enter amount'),true);return false}if(amt>d+0.5){toast(T('रक्कम बाकीपेक्षा जास्त आहे','Amount is more than due'),true);return false}
@@ -2164,6 +2165,7 @@ function dashView(){
   return h('div',{style:'display:contents'},
     h('h2',null,'डॅशबोर्ड'),h('div',{class:'card flat'},rangePick('date')),
     pinBanner(),apprCard(R),taskDashCard(),h('button',{class:'btn',id:'mr_open',style:'align-self:flex-start',onclick:monthSheet},'📅 '+T('डिलिव्हरीवाल्यांचा महिन्याचा रिपोर्ट','Monthly delivery report')),shopGapCard(),hvDashCard(),
+    pendDashCard(),
     admBillsCard(R),
     byDelCard(Object.values(S.bills).filter(b=>inR(b.deliveryDate,R)&&b.assignedTo),'adm'),
     h('div',{class:'hero '+(t.n&&(t.del+t.canN)/t.n<.4?'hl0':t.n&&(t.del+t.canN)/t.n<.8?'hm':'hg'),id:'hero'},
@@ -2613,7 +2615,7 @@ function pdSheet(fixed){
 }
 
 /* ================= पूर्ण बॅकअप: Excel डाउनलोड आणि रिस्टोअर ================= */
-const BK_COLS=['users','shops','skus','bills','exp','settle','cn','chg','appr','vy','coll','hv','task','taskr','rchk','bslip'];
+const BK_COLS=['stk','users','shops','skus','bills','exp','settle','cn','chg','appr','vy','coll','hv','task','taskr','rchk','bslip'];
 const BK_NAME={users:'स्टाफ',shops:'दुकानं',skus:'प्रोडक्ट',bills:'बिलं',exp:'एक्सपायरी',settle:'हिशोब',cn:'क्रेडिट नोट',chg:'बदल रिक्वेस्ट',appr:'मंजुऱ्या',vy:'व्यापार तपासणी',coll:'वसुली',hv:'हस्तांतरण',task:'Tasks',taskr:'रोजची कामं',rchk:'माल तपासणी',bslip:'बँक स्लिप'};
 const BK_SIG='smf-backup-1',BK_CH=30000;
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
@@ -2710,6 +2712,243 @@ function restoreSheet(){if(!isMain())return;
       catch(e){toast(errMsg(e),true)}st.busy=false;draw();schedule()}},'⬆️ '+T('रिस्टोअर करा','Restore')));
   });
 }
+
+/* ================= 📦 स्टॉक: आपोआप हिशोब (सुरुवातीचा स्टॉक + खरेदी − गाडीत गेलेला + परत आलेला) ================= */
+const STK_OLD=90;
+const stkKey=n=>norm(n);
+const stkMap=()=>((S.stk||{})._map||{}).m||{};
+const stkCanon=n=>{const k=stkKey(n),m=stkMap();return m[k]||k};
+function stkOpen(){const o=(S.stk||{})._open;if(!o||!o.date)return null;const rows=[];for(let i=0;i<(o.parts||0);i++){const p=S.stk['o_'+i];if(!p)return null;rows.push(...(p.rows||[]))}return{...o,rows}}
+const stkPurch=()=>Object.values(S.stk||{}).filter(x=>x&&x.kind==='p'&&!x.deleted).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.at||0)-(b.at||0));
+const stkCounts=()=>Object.values(S.stk||{}).filter(x=>x&&x.kind==='c').sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+function stkCalc(){const op=stkOpen();if(!op)return null;const D0=op.date,t=today(),M={};
+  const G=(n,mrp)=>{const k=stkCanon(n);const a=M[k]=M[k]||{k,name:n,lastOut:'',o30:0,mrps:new Set(),unit:'',open:0,pin:0,out:0,back:0,trans:0,fix:0,rate:0,lots:[],tIn:0,tOut:0,tBack:0,retPend:0,lastCnt:null};if(num(mrp))a.mrps.add(num(mrp));return a};
+  op.rows.forEach(r=>{const a=G(r.n,r.m);a.name=r.n;a.open=r2(a.open+num(r.q));if(num(r.r))a.rate=num(r.r);if(num(r.q)>0)a.lots.push({d:r.d||D0,q:num(r.q)})});
+  stkPurch().filter(p=>p.date>=D0).forEach(p=>(p.rows||[]).forEach(r=>{const a=G(r.n,r.m);a.pin=r2(a.pin+num(r.q));if(num(r.r))a.rate=num(r.r);if(num(r.q)>0)a.lots.push({d:p.date,q:num(r.q)});if(p.date===t)a.tIn=r2(a.tIn+num(r.q))}));
+  /* व्यापार बिल बनवतानाच स्टॉक वजा करतो: सुरुवातीच्या तारखेआधी बनवलेली बिलं त्या Excel मध्ये आधीच वजा आहेत — ती पुन्हा वजा करत नाही, फक्त त्यांचा परत माल जोडतो */
+  Object.values(S.bills).forEach(b=>{if(b.deleted||!b.deliveryDate||b.deliveryDate<D0||b.deliveryDate>t)return;const pre=(b.date||b.deliveryDate)<D0;
+    itemLines(b).forEach(x=>{const a=G(x.name,x.mrp);if(!a.unit&&x.unit)a.unit=x.unit;const net=b.outcome?num(x.g):x.bq;if(net>0&&b.deliveryDate>a.lastOut)a.lastOut=b.deliveryDate;if(b.deliveryDate>=addDays(t,-29))a.o30=r2(a.o30+net);if(!pre){a.out=r2(a.out+x.bq);if(b.deliveryDate===t)a.tOut=r2(a.tOut+x.bq)}
+      if(!b.outcome){if(!pre)a.trans=r2(a.trans+x.bq)}else if(pre){if(num(x.r)>0){a.back=r2(a.back+num(x.r));if(!b.retRecv)a.retPend=r2(a.retPend+num(x.r));if(b.deliveryDate===t)a.tBack=r2(a.tBack+num(x.r))}return}
+      if(pre)return;else if(num(x.r)>0){a.back=r2(a.back+num(x.r));if(b.deliveryDate===t)a.tBack=r2(a.tBack+num(x.r));if(!b.retRecv)a.retPend=r2(a.retPend+num(x.r))}
+      if(!a.rate&&num(x.rate))a.rate=num(x.rate)})});
+  stkCounts().forEach(c=>(c.rows||[]).forEach(r=>{const a=M[r.k];if(!a)return;if(r.fix)a.fix=r2(a.fix+num(r.cnt)-num(r.sys));a.lastCnt=c.date}));
+  const L=Object.values(M).map(a=>{const qty=r2(a.open+a.pin-a.out+a.back+a.fix);
+    let use=Math.max(0,r2(a.out-a.back-Math.min(0,a.fix)));const lots=a.lots.slice().sort((x,y)=>x.d.localeCompare(y.d));let oldest=null;
+    for(const l of lots){if(use>=l.q){use=r2(use-l.q);continue}oldest=l.d;break}
+    const age=qty>0&&oldest?dayDiff(oldest,t):null;
+    const avg=a.o30/Math.min(30,Math.max(1,dayDiff(D0,t)+1)),cover=avg>0?qty/avg:Infinity,slow=qty>0&&(a.lastOut?dayDiff(a.lastOut,t)>30:dayDiff(D0,t)>30);
+    return{...a,avg,cover,slow,mrps:[...a.mrps].sort((x,y)=>x-y),qty,val:r2(qty*a.rate),tval:r2(a.trans*a.rate),oldest,age,old:age!=null&&age>STK_OLD}}).sort((x,y)=>x.name.localeCompare(y.name));
+  return{D0,L}}
+/* रोज 3 SKU मोजणी: तारखेवरून ठरलेले, अलीकडे न मोजलेले */
+function stkPicks(L,d){const seen=new Set();stkCounts().filter(c=>c.date>=addDays(d,-30)&&c.date<d).forEach(c=>(c.rows||[]).forEach(r=>seen.add(r.k)));
+  const pool=L.filter(a=>a.qty>0&&!seen.has(a.k));const src=pool.length>=3?pool:L.filter(a=>a.qty>0);
+  let h0=0;for(const ch of d)h0=(h0*31+ch.charCodeAt(0))>>>0;const arr=src.slice();for(let i=arr.length-1;i>0;i--){h0=(h0*1103515245+12345)>>>0;const j=h0%(i+1);[arr[i],arr[j]]=[arr[j],arr[i]]}
+  return arr.slice(0,3)}
+/* Excel वाचणे (सुरुवातीचा स्टॉक / खरेदी) */
+const STK_COLS=()=>[['n',T('आयटमचं नाव','Item name'),/item|product|particular|description|name|नाव/i],['q',T('नग / स्टॉक','Qty / stock'),/stock\s*qty|closing|qty|quantity|pcs|नग/i],['m','MRP',/mrp/i],['r',T('खरेदी दर','Purchase rate'),/purchase\s*price|purchase\s*rate|cost|rate|price|दर/i],['d',T('तारीख (ऐच्छिक)','Date (optional)'),/date|तारीख/i],['i',T('बिल नं (ऐच्छिक)','Bill no (optional)'),/invoice|bill\s*no|inv|ref/i],['s',T('सप्लायर (ऐच्छिक)','Supplier (optional)'),/party|supplier|vendor/i]];
+function stkReadXl(cb){const inp=document.createElement('input');inp.type='file';inp.accept='.xlsx,.xls,.csv';inp.onchange=async()=>{const fl=inp.files[0];if(!fl)return;
+  try{await loadXL();const wb=XL.read(await fl.arrayBuffer(),{type:'array',cellDates:true});let best=null;
+    for(const sn of wb.SheetNames){const rows=XL.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}).filter(r=>r.some(c=>String(c).trim()!==''));
+      for(let i=0;i<Math.min(15,rows.length);i++){const hd=rows[i].map(c=>String(c).trim());const sc=STK_COLS().filter(([k,,re])=>hd.some(x=>re.test(x))).length;if(!best||sc>best.sc)best={sc,hd,body:rows.slice(i+1),sn}}}
+    if(!best||!best.body.length){toast(T('Excel मध्ये माहिती नाही','No data in the Excel'),true);return}
+    const map={};const used=new Set();STK_COLS().forEach(([k,,re])=>{let ix=-1;if(k==='q')ix=best.hd.findIndex((x,i)=>!used.has(i)&&/stock\s*qty|closing|^qty|quantity/i.test(x));if(ix<0)ix=best.hd.findIndex((x,i)=>!used.has(i)&&re.test(x)&&!(k==='r'&&/sale|mrp/i.test(x))&&!(k==='n'&&/code|hsn|unit/i.test(x)));if(ix>=0){map[k]=ix;used.add(ix)}});
+    cb({hd:best.hd,body:best.body,map,file:fl.name})}catch(e){toast(T('Excel वाचता आला नाही','Could not read the Excel'),true)}};inp.click()}
+function stkRowsOf(x){const g=(r,k)=>x.map[k]!=null?r[x.map[k]]:'';return x.body.map(r=>{const n=str(g(r,'n'));const q=num(String(g(r,'q')).replace(/[^\d.\-]/g,''));if(!n||/^(total|grand total|एकूण)/i.test(n))return null;
+  const o={n,q:r2(q)};const m=num(String(g(r,'m')).replace(/[^\d.]/g,''));if(m)o.m=m;const rt=num(String(g(r,'r')).replace(/[^\d.]/g,''));if(rt)o.r=rt;const dv=g(r,'d');if(dv){const d=parseDateCell(dv);if(d&&/^\d{4}-\d{2}-\d{2}$/.test(d))o.d=d}const iv=str(g(r,'i'));if(iv)o.i=iv;const sv=str(g(r,'s'));if(sv)o.s=sv;return o}).filter(Boolean)}
+function stkMapUI(x,draw){return h('div',{class:'fields'},STK_COLS().map(([k,l])=>h('label',{class:'f'},l,h('select',{id:'skm_'+k,onchange:e=>{const v=e.target.value;if(v==='')delete x.map[k];else x.map[k]=+v;draw()}},h('option',{value:''},'—'),x.hd.map((c,i)=>h('option',{value:i,selected:x.map[k]===i},c||('#'+(i+1))))))))}
+function stkPrevTbl(rows,extra){return h('div',{class:'tblw'},h('table',{class:'itbl'},h('thead',null,h('tr',null,[T('आयटम','Item'),T('नग','Qty'),'MRP',T('दर','Rate')].map((x,i)=>h('th',{class:i?'r':''},x)))),
+  h('tbody',null,rows.slice(0,60).map((r,i)=>h('tr',null,h('td',null,r.n,extra?extra(r,i):''),h('td',{class:'r'},fmtQ(r.q)),h('td',{class:'r'},r.m||''),h('td',{class:'r'},r.r||'')))),rows.length>60?h('tfoot',null,h('tr',null,h('td',{colspan:4},'+'+(rows.length-60)+T(' अजून',' more')))):''))}
+async function stkSaveOpen(date,rows){const parts=[];for(let i=0;i<rows.length;i+=250)parts.push(rows.slice(i,i+250));
+  for(let i=0;i<parts.length;i++)if(!(await wr('stk','o_'+i,{rows:parts[i]})))return false;
+  return await wr('stk','_open',{date,parts:parts.length,n:rows.length,at:Date.now()},T('सुरुवातीचा स्टॉक','Opening stock'))}
+function stkOpenSheet(){if(!isAdm())return;const st={date:today(),x:null,busy:false};
+  openSheet('📦 '+T('सुरुवातीचा स्टॉक','Opening stock'),(b,f,draw)=>{
+    b.append(h('div',{class:'small muted'},T('एकदाच करायचं. सगळ्या गाड्या परत आल्या आणि बाहेर माल नसताना व्यापारमधून स्टॉकचा Excel (Stock Summary) काढा आणि इथे टाका. त्या तारखेपासून पुढचं सगळं ॲप आपोआप जोडेल/वजा करेल.','Do this once. When all vehicles are back, export the Stock Summary Excel from Vyapar and upload it here. From that date the app adds/subtracts automatically.')),
+      h('label',{class:'f'},T('स्टॉकची तारीख (या दिवशी सकाळचा स्टॉक)','Stock date (morning stock of this day)'),h('input',{type:'date',id:'sko_date',value:st.date,max:today(),onchange:e=>{st.date=e.target.value}})),
+      h('button',{class:'btn',id:'sko_file',onclick:()=>stkReadXl(x=>{st.x=x;draw()})},'📂 '+(st.x?st.x.file:T('Excel निवडा','Choose Excel'))));
+    if(st.x){const rows=stkRowsOf(st.x);b.append(stkMapUI(st.x,draw),h('div',{class:'small'},rows.length+T(' आयटम · एकूण नग ',' items · total qty ')+fmtQ(r2(rows.reduce((a,r)=>a+r.q,0)))+(st.x.map.r!=null?' · '+T('किंमत ','value ')+inr(rows.reduce((a,r)=>a+r.q*num(r.r),0)):'')),stkPrevTbl(rows));
+      f.append(h('button',{class:'btn primary',id:'sko_save',disabled:st.busy||!rows.length||st.x.map.n==null||st.x.map.q==null,onclick:async()=>{st.busy=true;draw();if(await stkSaveOpen(st.date,rows)){toast('✅ '+T('सुरुवातीचा स्टॉक सेव्ह झाला','Opening stock saved'));closeSheet();schedule()}else{st.busy=false;draw()}}},T('सेव्ह करा','Save')))}})}
+/* खरेदी नोंद: Excel किंवा हाताने */
+function stkPurchSheet(prev){if(!isAdm())return;const C=stkCalc();const known=C?C.L.map(a=>a.name):[];const knownK=new Set(C?C.L.map(a=>a.k):[]);
+  const st=prev||{date:today(),inv:'',sup:'',rows:[],x:null,map:{},busy:false,total:''};
+  openSheet('🧾 '+T('खरेदी (माल आला)','Purchase (goods in)'),(b,f,draw)=>{
+    b.append(h('div',{class:'fields'},h('label',{class:'f'},T('तारीख','Date'),h('input',{type:'date',id:'skp_date',value:st.date,max:today(),onchange:e=>st.date=e.target.value})),
+      h('label',{class:'f'},T('बिल नं.','Bill no.'),h('input',{id:'skp_inv',value:st.inv,oninput:e=>st.inv=e.target.value})),
+      h('label',{class:'f'},T('कंपनी / सप्लायर','Company / supplier'),h('input',{id:'skp_sup',value:st.sup,oninput:e=>st.sup=e.target.value})),
+      h('label',{class:'f'},T('बिलाची एकूण रक्कम (ऐच्छिक, तपासणीसाठी)','Bill total (optional, for checking)'),h('input',{id:'skp_tot',inputmode:'decimal',value:st.total,oninput:e=>{st.total=e.target.value;updSum()}}))),
+      h('div',{class:'row',style:'flex-wrap:wrap'},h('button',{class:'btn',id:'skp_xl',onclick:()=>stkReadXl(x=>{st.x=x;st.rows=stkRowsOf(x);draw()})},'📂 '+T('Excel मधून','From Excel')),h('button',{class:'btn',id:'skp_add',onclick:()=>{st.rows.push({n:'',q:0});draw()}},'➕ '+T('हाताने ओळ','Add row by hand'))));
+    if(st.x)b.append(stkMapUI(st.x,()=>{st.rows=stkRowsOf(st.x);draw()}));
+    b.append(h('datalist',{id:'skp_names'},known.map(n=>h('option',{value:n}))));
+    const sumEl=h('div',{id:'skp_sum',class:'small',style:'margin-top:6px;font-weight:700'});
+    function updSum(){const sum=r2(st.rows.reduce((a,r)=>a+num(r.q)*num(r.r),0)),tot=num(st.total),bad=tot&&Math.abs(sum-tot)>1;sumEl.style.color=bad?'var(--bad)':'inherit';
+      sumEl.textContent=st.rows.length?st.rows.length+T(' ओळी · नग × दर बेरीज ',' rows · qty × rate total ')+inr(sum)+(tot?(bad?' ⚠ '+T('बिलाच्या रकमेशी जुळत नाही (फरक ','does not match the bill total (diff ')+inr(r2(tot-sum))+')':' ✅ '+T('बिलाशी जुळलं','matches the bill')):''):''}
+    const mapSel=(r,i)=>{const nk=stkKey(r.n);return r.n&&known.length&&!knownK.has(stkCanon(r.n))?h('label',{class:'f small'},'⚠ '+T('हे नाव स्टॉकमध्ये नाही. कोणत्या आयटमशी जुळतं?','This name is not in stock. Which item is it?'),h('select',{id:'skr_map'+i,onchange:e=>{r.map=e.target.value}},h('option',{value:''},T('नवीन आयटम','New item')),known.filter(n=>{const w=nk.split(' ')[0]||'';return w&&norm(n).includes(w.slice(0,4))}).concat(known).filter((v,j,a)=>a.indexOf(v)===j).slice(0,80).map(n=>h('option',{value:n,selected:r.map===n},n)))):''};
+    b.append(h('div',{id:'skp_rows',style:'display:flex;flex-direction:column;gap:6px;margin-top:8px'},st.rows.map((r,i)=>{const slot=h('div',null,mapSel(r,i));
+      return h('div',{class:'card flat',style:'padding:6px 8px'},
+        h('div',{class:'row',style:'gap:6px;flex-wrap:wrap'},h('input',{id:'skr_n'+i,list:'skp_names',placeholder:T('आयटम','Item'),value:r.n,style:'flex:2;min-width:140px',oninput:e=>{r.n=e.target.value},onchange:()=>{r.map='';slot.replaceChildren(mapSel(r,i))}}),
+          h('input',{id:'skr_q'+i,inputmode:'decimal',placeholder:T('नग','Qty'),value:r.q||'',style:'width:70px',oninput:e=>{r.q=num(e.target.value);updSum()}}),
+          h('input',{id:'skr_r'+i,inputmode:'decimal',placeholder:T('दर','Rate'),value:r.r||'',style:'width:80px',oninput:e=>{r.r=num(e.target.value);updSum()}}),
+          h('input',{id:'skr_m'+i,inputmode:'decimal',placeholder:'MRP',value:r.m||'',style:'width:70px',oninput:e=>{r.m=num(e.target.value)}}),
+          h('button',{class:'btn sm ghost',onclick:()=>{st.rows.splice(i,1);draw()}},'✕')),slot)})),sumEl);updSum();
+    f.append(h('button',{class:'btn primary',id:'skp_save',disabled:st.busy||!st.rows.some(r=>r.n&&num(r.q)),onclick:async()=>{const rows=st.rows.filter(r=>r.n&&num(r.q)).map(r=>{const o={n:r.map||r.n.trim(),q:r2(num(r.q))};if(num(r.r))o.r=num(r.r);if(num(r.m))o.m=num(r.m);return o});
+      st.busy=true;draw();const maps=st.rows.filter(r=>r.map&&r.n).reduce((a,r)=>{a[stkKey(r.n)]=stkKey(r.map);return a},{});
+      if(Object.keys(maps).length)await wr('stk','_map',{m:{...stkMap(),...maps}});
+      const tot=num(st.total),src=st.rows.filter(r=>r.n&&num(r.q));
+      /* व्यापारचा परचेस रिपोर्ट: अनेक बिलं एकाच Excel मध्ये — तारीख/बिल नं प्रमाणे वेगळी नोंद, आधी टाकलेलं बिल पुन्हा नाही */
+      const grp={};src.forEach((r,j)=>{const d=r.d||st.date,iv=r.i||st.inv.trim(),sp=r.s||st.sup.trim(),k=d+'|'+iv+'|'+sp;(grp[k]=grp[k]||{d,iv,sp,rows:[]}).rows.push(rows[j])});
+      const have=new Set(stkPurch().filter(p=>p.inv).map(p=>p.date+'|'+p.inv+'|'+(p.sup||'')));let n=0,skip=0,i=0;
+      for(const g0 of Object.values(grp)){if(g0.iv&&have.has(g0.d+'|'+g0.iv+'|'+g0.sp)){skip++;continue}const multi=Object.keys(grp).length>1;
+        if(await wr('stk','p_'+Date.now().toString(36)+(i++),{kind:'p',date:g0.d,inv:g0.iv,sup:g0.sp,rows:g0.rows,total:!multi&&tot?tot:r2(g0.rows.reduce((a,r)=>a+r.q*num(r.r),0)),at:Date.now(),byName:ME.name},T('खरेदी नोंद','Purchase entry')))n++;else break}
+      if(n){toast('✅ '+n+T(' खरेदी बिलं स्टॉकमध्ये जोडली',' purchase bills added to stock')+(skip?' · '+skip+T(' आधीच होती, पुन्हा टाकली नाहीत',' already there, skipped'):''));closeSheet();schedule()}else{toast(skip?T('ही बिलं आधीच टाकली आहेत','These bills are already entered'):T('सेव्ह झालं नाही','Not saved'),true);st.busy=false;draw()}}},T('स्टॉकमध्ये जोडा','Add to stock')))})}
+function stkPurchList(){openSheet('🧾 '+T('खरेदी यादी','Purchases'),(b)=>{const P=stkPurch().slice().reverse();
+  b.append(P.length?h('div',{style:'display:flex;flex-direction:column;gap:6px'},P.slice(0,100).map(p=>h('details',{class:'card flat',style:'padding:6px 10px'},h('summary',null,fmtD(p.date)+' · '+(p.sup||'—')+(p.inv?' · #'+p.inv:'')+' · '+(p.rows||[]).length+' SKU · '+inr(p.total||0)),stkPrevTbl(p.rows||[]),
+    isMain()?h('button',{class:'btn sm bad',style:'margin-top:4px',onclick:async()=>{if(await wr('stk',p.id,{deleted:true},T('खरेदी काढली','Purchase removed'))){toast(T('काढली','Removed'));closeSheet();schedule()}}},'🗑 '+T('ही नोंद काढा','Remove entry')):''))):h('div',{class:'empty'},T('अजून खरेदी नोंद नाही','No purchases yet')))})}
+function stkExcel(C){const rows=[[T('आयटम','Item'),'MRP',T('युनिट','Unit'),T('सुरुवात','Opening'),T('खरेदी','Purchased'),T('गाडीत गेला','Sent out'),T('परत आला','Came back'),T('मोजणी दुरुस्ती','Count fix'),T('गोडाऊन स्टॉक','Godown stock'),T('अजून बाहेर (गाडीत)','Still out'),T('दर','Rate'),T('किंमत','Value'),T('सगळ्यात जुना माल (तारीख)','Oldest stock date'),T('दिवस','Days')]];
+  C.L.forEach(a=>rows.push([a.name,a.mrps.join(', '),a.unit,a.open,a.pin,a.out,a.back,a.fix,a.qty,a.trans,a.rate,a.val,a.oldest?fmtD(a.oldest):'',a.age==null?'':a.age]));
+  dlXlsx('Stock '+today()+'.xlsx',[[T('स्टॉक','Stock'),rows]])}
+function stkCountCard(C){const d=today(),done=(S.stk||{})['c_'+d.replace(/-/g,'')],picks=done?done.rows:stkPicks(C.L,d).map(a=>({k:a.k,n:a.name,sys:a.qty}));if(!picks.length)return '';
+  const st=stkCountCard.st&&stkCountCard.st.d===d?stkCountCard.st:(stkCountCard.st={d,v:{}});
+  return h('div',{class:'card',id:'stk_count'},h('h3',null,'🔢 '+T('आजची मोजणी (फक्त 3 आयटम, 2 मिनिटं)','Today\'s count (only 3 items, 2 minutes)')),
+    h('div',{class:'small muted'},T('गोडाऊनमध्ये हे 3 आयटम मोजा आणि आकडा टाका. ॲपच्या आकड्याशी जुळलं नाही तर लाल दिसेल.','Count these 3 items in the godown. If it differs from the app, it shows red.')),
+    ...picks.map((p,i)=>{const a=C.L.find(x=>x.k===p.k)||{};const diff=done?r2(num(p.cnt)-num(p.sys)):null;
+      return h('div',{class:'row sb',style:'margin-top:6px;gap:8px'},h('div',null,h('b',null,p.n),h('div',{class:'small muted'},T('ॲपनुसार ','App says ')+fmtQ(done?p.sys:a.qty)+(a.unit?' '+a.unit:''))),
+        done?h('div',{style:'text-align:right'},h('b',{style:'color:'+(diff?'var(--bad)':'var(--good)')},fmtQ(p.cnt)+(diff?' ('+(diff>0?'+':'')+fmtQ(diff)+')':' ✅')),p.fix?h('div',{class:'small muted'},T('स्टॉक दुरुस्त केला','Stock fixed')):(diff&&isMain()?h('button',{class:'btn sm',id:'skc_fix'+i,onclick:async()=>{const rows=done.rows.map((r,j)=>j===i?{...r,fix:true}:r);if(await wr('stk','c_'+d.replace(/-/g,''),{rows},T('मोजणीने स्टॉक दुरुस्त','Stock fixed by count'))){toast(T('स्टॉक दुरुस्त झाला','Stock fixed'));schedule()}}},T('मोजलेला आकडा खरा धरा','Use counted figure')):''))
+        :h('input',{id:'skc_'+i,inputmode:'decimal',placeholder:T('मोजलं','Counted'),style:'width:90px',value:st.v[i]??'',oninput:e=>{st.v[i]=e.target.value}}))}),
+    done?'':h('div',{style:'margin-top:8px'},h('button',{class:'btn primary sm',id:'skc_save',onclick:async()=>{if(picks.some((_,i)=>String(st.v[i]??'').trim()==='')){toast(T('तिन्ही आकडे टाका','Enter all three counts'),true);return}
+      const rows=picks.map((p,i)=>({k:p.k,n:p.n,sys:p.sys,cnt:num(st.v[i])}));if(await wr('stk','c_'+d.replace(/-/g,''),{kind:'c',date:d,rows,byName:ME.name},T('रोजची मोजणी','Daily count'))){const bad=rows.filter(r=>r.cnt!==r.sys).length;toast(bad?'⚠ '+bad+T(' आयटममध्ये फरक',' items differ'):'✅ '+T('सगळं जुळलं','All matched'),!!bad);schedule()}}},T('सेव्ह करा','Save'))))}
+/* 🔁 व्यापारच्या स्टॉकशी जुळवा: कधीही व्यापारचा Stock Summary टाका, फरक असलेले आयटम लाल */
+function stkVyCompare(){const C=stkCalc();if(!C)return;const st={x:null};
+  openSheet('🔁 '+T('व्यापारच्या स्टॉकशी जुळवा','Match with Vyapar stock'),(b,f,draw)=>{
+    b.append(h('div',{class:'small muted'},T('व्यापारमधून आत्ताचा Stock Summary Excel काढा आणि इथे टाका. व्यापार बिल बनवतानाच स्टॉक कमी करतो, म्हणून अजून गाडीत न गेलेल्या बिलांचा माल ॲप आपोआप हिशोबात घेतो.','Export the current Stock Summary from Vyapar and upload it. Vyapar reduces stock at billing, so the app accounts for billed-but-not-yet-sent goods.')),
+      h('button',{class:'btn',id:'skv_file',onclick:()=>stkReadXl(x=>{st.x=x;draw()})},'📂 '+(st.x?st.x.file:T('व्यापारचा Excel निवडा','Choose Vyapar Excel'))));
+    if(!st.x)return;const vr=stkRowsOf(st.x),t=today(),nd={};
+    Object.values(S.bills).forEach(bl=>{if(bl.deleted||(bl.date||'')<C.D0)return;if(bl.deliveryDate&&bl.deliveryDate<=t)return;(bl.items||[]).forEach(x=>{const k=stkCanon(x.name);nd[k]=r2((nd[k]||0)+num(x.qty))})});
+    const V2={};vr.forEach(r=>{const k=stkCanon(r.n);V2[k]=r2((V2[k]||0)+r.q)});const A={};C.L.forEach(a=>A[a.k]=a);
+    const keys=[...new Set([...Object.keys(V2),...Object.keys(A)])];
+    const rows=keys.map(k=>{const a=A[k],app=a?r2(a.qty+a.trans-(nd[k]||0)):-(nd[k]||0),vy=V2[k]||0;return{k,name:a?a.name:(vr.find(r=>stkCanon(r.n)===k)||{}).n||k,app,vy,d:r2(vy-app)}}).filter(r=>Math.abs(r.d)>0.001).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d));
+    b.append(stkMapUI(st.x,draw),h('div',{style:'margin-top:8px;font-weight:700;color:'+(rows.length?'var(--bad)':'var(--good)')},rows.length?'⚠ '+rows.length+T(' आयटममध्ये फरक',' items differ'):'✅ '+T('सगळं व्यापारशी जुळलं','Everything matches Vyapar')),
+      rows.length?h('div',{class:'tblw'},h('table',{class:'itbl',id:'skv_tbl'},h('thead',null,h('tr',null,[T('आयटम','Item'),T('व्यापार','Vyapar'),T('ॲप','App'),T('फरक','Diff')].map((x,i)=>h('th',{class:i?'r':''},x)))),h('tbody',null,rows.slice(0,200).map(r=>h('tr',null,h('td',null,r.name),h('td',{class:'r'},fmtQ(r.vy)),h('td',{class:'r'},fmtQ(r.app)),h('td',{class:'r',style:'color:var(--bad);font-weight:700'},(r.d>0?'+':'')+fmtQ(r.d))))))):'',
+      rows.length?h('div',{class:'small muted',style:'margin-top:6px'},T('फरकाची नेहमीची कारणं: खरेदी व्यापारमध्ये टाकली पण ॲपमध्ये नाही (किंवा उलट), कॅन्सल/परत मालाची व्यापारमध्ये क्रेडिट नोट नाही, किंवा माल खरंच कमी आहे.','Usual reasons: purchase entered in Vyapar but not in the app (or vice versa), no credit note in Vyapar for cancelled/returned goods, or goods really missing.')):'');
+    if(rows.length)f.append(h('button',{class:'btn',onclick:()=>dlXlsx('Vyapar match '+t+'.xlsx',[[T('फरक','Diff'),[[T('आयटम','Item'),T('व्यापार','Vyapar'),T('ॲप','App'),T('फरक','Diff')],...rows.map(r=>[r.name,r.vy,r.app,r.d])]]])},'⬇ Excel'))})}
+/* 📤 आजचा सारांश (माल + पैसे) — एका टॅपने WhatsApp */
+function stkSummaryText(C){const t=today(),L=C.L,sumV=r2(L.reduce((a,x)=>a+Math.max(0,x.val),0)),tV=r2(L.reduce((a,x)=>a+x.tval,0));
+  const v=f=>r2(L.reduce((a,x)=>a+f(x)*x.rate,0)),morn=v(x=>x.qty-x.tIn+x.tOut-x.tBack),old=L.filter(a=>a.old);
+  let cash=0,online=0,chq=0,later=0,del=0,can=0,pend=0;try{Object.values(dayAgg(t)).forEach(p=>{cash+=num(p.by.cash);online+=num(p.by.online);chq+=num(p.by.cheque);later+=num(p.by.later);del+=p.del;can+=p.canN;pend+=p.pend})}catch(_){}
+  return ['*SM Foods — '+fmtD(t)+'*','','📦 *'+T('माल','Goods')+'*','🌅 '+T('सकाळी गोडाऊन: ','Morning godown: ')+inr(morn),'➕ '+T('आला: ','In: ')+inr(v(x=>x.tIn)),'🚚 '+T('गाडीत गेला: ','Out: ')+inr(v(x=>x.tOut)),'↩️ '+T('परत आला: ','Back: ')+inr(v(x=>x.tBack)),'🏬 '+T('आता शिल्लक: ','Now in godown: ')+inr(sumV),tV?'🛻 '+T('अजून बाहेर: ','Still out: ')+inr(tV):'',old.length?'🔴 '+T('जुना माल (90+ दिवस): ','Old stock (90+ days): ')+old.length+' SKU':'',
+    '','💰 *'+T('पैसे','Money')+'*','💵 '+T('रोख: ','Cash: ')+inr(cash),'📱 '+T('ऑनलाइन: ','Online: ')+inr(online),'🧾 '+T('चेक: ','Cheque: ')+inr(chq),'⏳ '+T('उधारी / नंतर: ','Credit / later: ')+inr(later),'','✅ '+T('दिलेली बिलं ','Delivered ')+del+' · ❌ '+T('कॅन्सल ','Cancelled ')+can+' · ⏳ '+T('बाकी ','Pending ')+pend].filter(x=>x!=='').join('\n')}
+/* ===== 🛒 ऑर्डर यादी · 🐢 हळू माल · 🧾 स्कीम/क्लेम · 📊 मालक रिपोर्ट · 👤 डिलिव्हरी फरक ===== */
+const ymOf=d=>String(d||'').slice(0,7);
+const addMonth=(ym,n)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+function stkOrderSheet(){const C=stkCalc();if(!C)return;const st={days:15};
+  openSheet('🛒 '+T('कंपनीला ऑर्डर यादी','Order list for company'),(b,f,draw)=>{
+    const L=C.L.filter(a=>a.avg>0&&a.cover<7).map(a=>({...a,sug:Math.max(0,Math.ceil(a.avg*st.days-a.qty))})).filter(a=>a.sug>0).sort((x,y)=>x.cover-y.cover);
+    b.append(h('div',{class:'small muted'},T('मागच्या 30 दिवसांच्या विक्रीवरून: जो माल 7 दिवसांपेक्षा कमी पुरेल तो इथे. सुचवलेले नग = रोजची विक्री × दिवस − सध्याचा स्टॉक.','From the last 30 days of sales: items that will last less than 7 days. Suggested = daily sale × days − current stock.')),
+      h('label',{class:'f'},T('किती दिवसांचा माल मागवायचा','Order for how many days'),h('select',{id:'so_days',onchange:e=>{st.days=+e.target.value;draw()}},[7,10,15,20,30].map(n=>h('option',{value:n,selected:n===st.days},n+T(' दिवस',' days'))))),
+      L.length?h('div',{class:'tblw'},h('table',{class:'itbl',id:'so_tbl'},h('thead',null,h('tr',null,[T('आयटम','Item'),T('स्टॉक','Stock'),T('रोज विक्री','Per day'),T('पुरेल','Lasts'),T('मागवा','Order')].map((x,i)=>h('th',{class:i?'r':''},x)))),
+        h('tbody',null,L.map(a=>h('tr',null,h('td',null,a.name),h('td',{class:'r'},fmtQ(a.qty)),h('td',{class:'r'},fmtQ(r2(a.avg))),h('td',{class:'r',style:a.cover<3?'color:var(--bad);font-weight:700':''},Math.max(0,Math.floor(a.cover))+T(' दि.',' d')),h('td',{class:'r'},h('b',null,fmtQ(a.sug)))))))):h('div',{class:'empty'},'✅ '+T('सध्या काही मागवायची गरज नाही','Nothing needs ordering now')));
+    if(!L.length)return;const txt=['*SM Foods — '+T('ऑर्डर','Order')+' '+fmtD(today())+'*',...L.map((a,i)=>(i+1)+'. '+a.name+(a.mrps.length?' (MRP '+a.mrps.join('/')+')':'')+' — '+fmtQ(a.sug)+(a.unit?' '+a.unit:''))].join('\n');
+    f.append(h('button',{class:'btn',onclick:()=>dlXlsx('Order list '+today()+'.xlsx',[[T('ऑर्डर','Order'),[[T('आयटम','Item'),'MRP',T('स्टॉक','Stock'),T('रोज विक्री','Per day'),T('पुरेल (दिवस)','Lasts (days)'),T('मागवा','Order qty')],...L.map(a=>[a.name,a.mrps.join('/'),a.qty,r2(a.avg),Math.floor(a.cover),a.sug])]]])},'⬇ Excel'),
+      h('a',{class:'btn primary',id:'so_wa',href:'https://wa.me/?text='+encodeURIComponent(txt),target:'_blank',rel:'noopener'},'📤 '+T('WhatsApp वर पाठवा','Send on WhatsApp')))})}
+/* 🧾 कंपनी स्कीम / क्लेम */
+const CL_T=()=>[['scheme',T('स्कीम','Scheme')],['expiry',T('एक्सपायरी क्लेम','Expiry claim')],['disc',T('डिस्काउंट / रेट फरक','Discount / rate diff')],['display',T('डिस्प्ले','Display')],['other',T('इतर','Other')]];
+const clList=()=>Object.values(S.stk||{}).filter(x=>x&&x.kind==='cl'&&!x.deleted).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+function stkClaimSheet(){if(!isAdm())return;const st={f:'pend',add:null,rcv:null,busy:false};
+  openSheet('🧾 '+T('कंपनी स्कीम / क्लेम','Company schemes / claims'),(b,f,draw)=>{const all=clList(),pend=all.filter(x=>x.st!=='rcv'),t=today();
+    const pT=pend.reduce((a,x)=>a+num(x.amt),0),rT=all.filter(x=>x.st==='rcv').reduce((a,x)=>a+num(x.ramt),0),cm=ymOf(t);
+    const expM=Object.values(S.exp||{}).filter(e=>e.kind==='collected'&&ymOf(e.deliveryDate||'')===cm).reduce((a,e)=>a+num(e.total),0);
+    const byCo={};pend.forEach(x=>{byCo[x.co||'—']=(byCo[x.co||'—']||0)+num(x.amt)});
+    b.append(h('div',{class:'row',style:'flex-wrap:wrap;gap:8px'},[[T('मिळायचे बाकी','Pending'),inr(pT),'var(--bad)'],[T('मिळाले','Received'),inr(rT),'var(--good)'],[T('या महिन्यात एक्सपायरी गोळा','Expiry collected this month'),inr(expM),'']].map(([l,v,c])=>h('div',{class:'card flat',style:'flex:1;min-width:110px;text-align:center;padding:8px'},h('div',{class:'small muted'},l),h('b',{style:'color:'+c},v)))),
+      Object.keys(byCo).length?h('div',{class:'small'},T('कंपनीनुसार बाकी: ','Pending by company: ')+Object.entries(byCo).sort((a,b2)=>b2[1]-a[1]).map(([k,v])=>k+' '+inr(v)).join(' · ')):'',
+      h('div',{class:'row',style:'gap:6px;margin-top:6px'},h('div',{class:'chips'},[['pend',T('बाकी','Pending')],['rcv',T('मिळाले','Received')],['all',T('सगळे','All')]].map(([k,l])=>h('button',{class:'chip opt','aria-pressed':String(st.f===k),onclick:()=>{st.f=k;draw()}},l))),h('button',{class:'btn sm primary',id:'cl_add',onclick:()=>{st.add={date:t,co:'',type:'scheme',amt:'',note:''};draw()}},'➕ '+T('नवीन क्लेम','New claim'))));
+    if(st.add){const a=st.add;b.append(h('div',{class:'card flat',id:'cl_form',style:'margin-top:8px'},h('div',{class:'fields'},
+      h('label',{class:'f'},T('तारीख','Date'),h('input',{type:'date',id:'cl_d',value:a.date,onchange:e=>a.date=e.target.value})),
+      h('label',{class:'f'},T('कंपनी','Company'),h('input',{id:'cl_co',list:'cl_cos',value:a.co,oninput:e=>a.co=e.target.value})),
+      h('label',{class:'f'},T('प्रकार','Type'),h('select',{id:'cl_t',onchange:e=>a.type=e.target.value},CL_T().map(([k,l])=>h('option',{value:k,selected:a.type===k},l)))),
+      h('label',{class:'f'},T('रक्कम ₹','Amount ₹'),h('input',{id:'cl_a',inputmode:'decimal',value:a.amt,oninput:e=>a.amt=e.target.value}))),
+      h('datalist',{id:'cl_cos'},[...new Set(all.map(x=>x.co).filter(Boolean))].map(c=>h('option',{value:c}))),
+      h('label',{class:'f'},T('तपशील (स्कीमचं नाव / बिल / महिना)','Details (scheme name / bill / month)'),h('input',{id:'cl_n',value:a.note,oninput:e=>a.note=e.target.value})),
+      h('div',{class:'row'},h('button',{class:'btn primary sm',id:'cl_save',disabled:st.busy,onclick:async()=>{if(!a.co.trim()||!(num(a.amt)>0)){toast(T('कंपनी आणि रक्कम टाका','Enter company and amount'),true);return}
+        st.busy=true;draw();if(await wr('stk','cl_'+Date.now().toString(36),{kind:'cl',date:a.date,co:a.co.trim(),type:a.type,amt:num(a.amt),note:a.note.trim(),st:'pend',at:Date.now(),byName:ME.name},T('क्लेम नोंद','Claim entry'))){toast('✅');st.add=null}st.busy=false;draw()}},T('सेव्ह','Save')),h('button',{class:'btn sm',onclick:()=>{st.add=null;draw()}},T('रद्द','Cancel')))))}
+    const L=all.filter(x=>st.f==='all'||(st.f==='pend'?x.st!=='rcv':x.st==='rcv'));
+    b.append(L.length?h('div',{style:'display:flex;flex-direction:column;gap:6px;margin-top:8px'},L.map(x=>{const age=dayDiff(x.date,t),rc=st.rcv&&st.rcv.id===x.id;
+      return h('div',{class:'card flat',id:'cl_'+x.id,style:'padding:8px 10px;border-left:4px solid '+(x.st==='rcv'?'var(--good)':age>60?'var(--bad)':'#f59e0b')},
+        h('div',{class:'row sb'},h('b',null,x.co+' · '+((CL_T().find(c=>c[0]===x.type)||[])[1]||'')),h('b',null,inr(x.amt))),
+        h('div',{class:'small muted'},fmtD(x.date)+(x.note?' · '+x.note:'')+(x.st==='rcv'?' · ✅ '+T('मिळाले ','received ')+inr(x.ramt)+' ('+fmtD(x.rdate)+')'+(num(x.ramt)<num(x.amt)?' · '+T('कमी ','short ')+inr(num(x.amt)-num(x.ramt)):''):' · '+age+T(' दिवस झाले',' days old'))),
+        x.st!=='rcv'?(rc?h('div',{class:'row',style:'gap:6px;margin-top:4px;flex-wrap:wrap'},h('input',{id:'clr_a',inputmode:'decimal',value:st.rcv.amt,style:'width:110px',oninput:e=>st.rcv.amt=e.target.value}),h('input',{type:'date',id:'clr_d',value:st.rcv.date,onchange:e=>st.rcv.date=e.target.value}),
+          h('button',{class:'btn sm primary',id:'clr_go',onclick:async()=>{if(await wr('stk',x.id,{st:'rcv',ramt:num(st.rcv.amt),rdate:st.rcv.date},T('क्लेम मिळाला','Claim received'))){toast('✅');st.rcv=null;draw()}}},T('सेव्ह','Save')),h('button',{class:'btn sm',onclick:()=>{st.rcv=null;draw()}},'✕'))
+          :h('div',{class:'row',style:'margin-top:4px;gap:6px'},h('button',{class:'btn sm good',id:'clr_'+x.id,onclick:()=>{st.rcv={id:x.id,amt:x.amt,date:t};draw()}},'✅ '+T('पैसे / CN मिळाले','Money / CN received')),isMain()?h('button',{class:'btn sm ghost',onclick:async()=>{if(await wr('stk',x.id,{deleted:true},T('क्लेम काढला','Claim removed')))draw()}},'🗑'):'')):'')})):h('div',{class:'empty'},T('काही नाही','Nothing')));
+    f.append(h('button',{class:'btn',onclick:()=>dlXlsx('Claims '+t+'.xlsx',[[T('क्लेम','Claims'),[[T('तारीख','Date'),T('कंपनी','Company'),T('प्रकार','Type'),T('रक्कम','Amount'),T('तपशील','Details'),T('स्थिती','Status'),T('मिळालेली रक्कम','Received'),T('मिळाल्याची तारीख','Received on'),T('दिवस','Days')],...all.map(x=>[fmtD(x.date),x.co,(CL_T().find(c=>c[0]===x.type)||[])[1]||x.type,x.amt,x.note,x.st==='rcv'?T('मिळाले','Received'):T('बाकी','Pending'),x.ramt||'',x.rdate?fmtD(x.rdate):'',dayDiff(x.date,t)])]]])},'⬇ Excel'))})}
+/* 👤 डिलिव्हरीवाल्यांचा फरक (माल तपासणीतून) */
+function rcDiffs(from,to){const C=stkCalc(),rate=n=>{if(!C)return 0;const a=C.L.find(x=>x.k===stkCanon(n));return a?a.rate:0};const per={};
+  Object.values(S.rchk||{}).forEach(rc=>{if(!rc||rc.status!=='locked'||rc.date<from||rc.date>to)return;const p=per[rc.uid]||(per[rc.uid]={uid:rc.uid,name:uName(rc.uid),short:0,more:0,dmg:0,val:0,lines:[]});
+    (rc.lines||[]).forEach(l=>{const d=r2(num(l.counted)-num(l.back)),dm=num(l.dmg);if(!d&&!dm)return;const rt=rate(l.name);if(d<0)p.short=r2(p.short-d);else p.more=r2(p.more+d);p.dmg=r2(p.dmg+dm);p.val=r2(p.val+(d<0?-d*rt:0)+dm*rt);p.lines.push({date:rc.date,name:l.name,back:l.back,counted:l.counted,d,dmg:dm,reason:l.reason||'',val:r2((d<0?-d:0)*rt+dm*rt)})})});
+  return Object.values(per).filter(p=>p.lines.length).sort((a,b)=>b.val-a.val)}
+/* 📊 मालक रिपोर्ट: माल + पैसे + सुरक्षा, एका पानावर */
+function stkMoves(C,from,to){const t=today(),M={};C.L.forEach(a=>M[a.k]={inQ:0,outQ:0,backQ:0,aftIn:0,aftOut:0,aftBack:0});const X=k=>M[k]||(M[k]={inQ:0,outQ:0,backQ:0,aftIn:0,aftOut:0,aftBack:0});
+  stkPurch().filter(p=>p.date>=C.D0).forEach(p=>(p.rows||[]).forEach(r=>{const m=X(stkCanon(r.n));if(p.date>=from&&p.date<=to)m.inQ+=num(r.q);if(p.date>to)m.aftIn+=num(r.q)}));
+  Object.values(S.bills).forEach(b=>{if(b.deleted||!b.deliveryDate||b.deliveryDate<C.D0||b.deliveryDate>t)return;const pre=(b.date||b.deliveryDate)<C.D0,d=b.deliveryDate;
+    itemLines(b).forEach(x=>{const m=X(stkCanon(x.name));if(!pre){if(d>=from&&d<=to)m.outQ+=x.bq;if(d>to)m.aftOut+=x.bq}if(b.outcome&&num(x.r)>0){if(d>=from&&d<=to)m.backQ+=num(x.r);if(d>to)m.aftBack+=num(x.r)}})});
+  let o=0,i=0,ou=0,bk=0,c=0;C.L.forEach(a=>{const m=M[a.k],close=a.qty-m.aftIn+m.aftOut-m.aftBack,open=close-m.inQ+m.outQ-m.backQ;o+=open*a.rate;c+=close*a.rate;i+=m.inQ*a.rate;ou+=m.outQ*a.rate;bk+=m.backQ*a.rate});
+  return{open:r2(o),inV:r2(i),outV:r2(ou),backV:r2(bk),close:r2(c)}}
+function ownerSheet(){if(!isAdm())return;const st={k:'7',from:addDays(today(),-6),to:today()};
+  const setK=k=>{const t=today(),cm=ymOf(t),pm=addMonth(cm,-1);st.k=k;if(k==='7'){st.from=addDays(t,-6);st.to=t}else if(k==='m'){st.from=cm+'-01';st.to=t}else if(k==='pm'){st.from=pm+'-01';st.to=pm+'-'+String(new Date(+pm.slice(0,4),+pm.slice(5),0).getDate()).padStart(2,'0')}};
+  openSheet('📊 '+T('मालक रिपोर्ट','Owner report'),(b,f,draw)=>{const C=stkCalc(),t=today();
+    b.append(h('div',{class:'chips'},[['7',T('मागचे 7 दिवस','Last 7 days')],['m',T('हा महिना','This month')],['pm',T('मागचा महिना','Last month')]].map(([k,l])=>h('button',{class:'chip opt',id:'ow_'+k,'aria-pressed':String(st.k===k),onclick:()=>{setK(k);draw()}},l))),
+      h('div',{class:'fields'},h('label',{class:'f'},T('पासून','From'),h('input',{type:'date',id:'ow_from',value:st.from,max:t,onchange:e=>{st.from=e.target.value;st.k='';draw()}})),h('label',{class:'f'},T('पर्यंत','To'),h('input',{type:'date',id:'ow_to',value:st.to,max:t,onchange:e=>{st.to=e.target.value;st.k='';draw()}}))));
+    const red=[],row=(l,v,c,bold)=>h('div',{class:'row sb',style:'padding:5px 0;border-bottom:1px dashed var(--line)'+(bold?';font-weight:800':'')},h('span',null,l),h('b',{style:'color:'+(c||'inherit')},v));
+    let G=null;if(C&&st.from>=C.D0){G=stkMoves(C,st.from,st.to);const exp=r2(G.open+G.inV-G.outV+G.backV);if(Math.abs(exp-G.close)>1)red.push(T('स्टॉक हिशोबात फरक ','Stock mismatch ')+inr(r2(G.close-exp)))}
+    const ag=dayAgg(st.from,st.to),P=Object.values(ag);let cash=0,online=0,chq=0,later=0,del=0,can=0,gross=0;P.forEach(p=>{cash+=num(p.by.cash);online+=num(p.by.online);chq+=num(p.by.cheque);later+=num(p.by.later);del+=p.del;can+=p.canN;gross+=p.gross});
+    const bsl=Object.values(S.bslip||{}).filter(x=>x&&x.st==='dep'&&x.date&&x.date>=st.from&&x.date<=st.to),depCash=r2(bsl.filter(x=>x.kind==='cash').reduce((a,x)=>a+num(x.total),0)),depChq=r2(bsl.filter(x=>x.kind!=='cash').reduce((a,x)=>a+num(x.total),0));
+    const notSet=P.filter(p=>!p.s&&p.n>0).length;if(notSet)red.push(T('हिशोब न भरलेले डिलिव्हरीवाले: ','Settlement not filled: ')+notSet);
+    const df=rcDiffs(st.from,st.to);df.forEach(p=>red.push('👤 '+p.name+': '+T('माल कमी ','short ')+fmtQ(p.short)+(p.dmg?' · '+T('खराब ','damaged ')+fmtQ(p.dmg):'')+(p.val?' ('+inr(p.val)+')':'')));
+    const cnt=stkCounts().filter(c=>c.date>=st.from&&c.date<=st.to),cntBad=cnt.reduce((a,c)=>a+(c.rows||[]).filter(r=>num(r.cnt)!==num(r.sys)).length,0);if(cntBad)red.push(T('मोजणीत फरक: ','Count differences: ')+cntBad+' SKU');
+    const cntMiss=(()=>{let n=0;for(let d=st.from;d<=st.to;d=addDays(d,1))if(!(S.stk||{})['c_'+d.replace(/-/g,'')])n++;return n})();
+    const chg=Object.values(S.chg||{}).filter(x=>x&&x.at&&isoOf(new Date(x.at))>=st.from&&isoOf(new Date(x.at))<=st.to);
+    const risk=Object.values(S.bills).filter(x=>!x.deleted&&x.deliveryDate>=st.from&&x.deliveryDate<=st.to&&shopRisk(x).breach);if(risk.length)red.push(T('उधारी मर्यादा ओलांडलेल्या दुकानांना बिलं: ','Bills to shops over credit limit: ')+risk.length);
+    const clP=clList().filter(x=>x.st!=='rcv'&&dayDiff(x.date,t)>60);if(clP.length)red.push(T('60+ दिवस बाकी क्लेम: ','Claims pending 60+ days: ')+clP.length+' ('+inr(clP.reduce((a,x)=>a+num(x.amt),0))+')');
+    const slow=C?C.L.filter(a=>a.slow):[];if(slow.length)red.push('🐢 '+T('30 दिवस न हललेला माल: ','Not moved in 30 days: ')+slow.length+' SKU ('+inr(slow.reduce((a,x)=>a+x.val,0))+')');
+    b.append(h('div',{class:'card',id:'ow_red',style:'border-left:5px solid '+(red.length?'#c92a2a':'var(--good)')},h('h3',null,red.length?'🔴 '+T('फक्त हे बघा','Look at these'):'✅ '+T('सगळं बरोबर','All good')),red.map(x=>h('div',{class:'small',style:'color:#c92a2a;padding:2px 0'},'• '+x))),
+      G?h('div',{class:'card',id:'ow_goods'},h('h3',null,'📦 '+T('माल','Goods')),row(T('सुरुवातीला गोडाऊनमध्ये','Godown at start'),inr(G.open)),row('➕ '+T('आला (खरेदी)','In (purchase)'),'+ '+inr(G.inV),'var(--good)'),row('🚚 '+T('गाडीत गेला','Went out'),'− '+inr(G.outV),'var(--bad)'),row('↩️ '+T('परत आला','Came back'),'+ '+inr(G.backV),'var(--good)'),row('🏬 '+T('शेवटी गोडाऊनमध्ये','Godown at end'),inr(G.close),'',true),
+        h('div',{class:'small muted',style:'margin-top:4px'},T('रोजची मोजणी: ','Daily counts: ')+cnt.length+T(' दिवस केली',' days done')+(cntMiss?' · '+cntMiss+T(' दिवस राहिली',' days missed'):''))):h('div',{class:'card small muted'},'📦 '+T('स्टॉक: सुरुवातीचा स्टॉक या तारखेपूर्वी टाकलेला हवा','Stock: opening stock must be before this date')),
+      h('div',{class:'card',id:'ow_money'},h('h3',null,'💰 '+T('पैसे','Money')),row(T('बिलं (एकूण)','Bills (total)'),inr(gross)),row('💵 '+T('रोख आली','Cash in'),inr(cash)),row('📱 '+T('ऑनलाइन','Online'),inr(online)),row('🧾 '+T('चेक','Cheque'),inr(chq)),row('⏳ '+T('उधारी / नंतर','Credit / later'),inr(later)),
+        row('🏦 '+T('बँकेत भरली रोख','Cash deposited'),inr(depCash)),row('🏦 '+T('बँकेत भरलेले चेक','Cheques deposited'),inr(depChq)),row(T('रोख बँकेत भरायची बाकी (अंदाजे)','Cash not yet banked (approx.)'),inr(r2(cash-depCash)),cash-depCash>0?'#c92a2a':'',true),
+        h('div',{class:'small muted'},'✅ '+del+T(' बिलं दिली',' bills delivered')+' · ❌ '+can+T(' कॅन्सल',' cancelled'))),
+      h('div',{class:'card',id:'ow_safe'},h('h3',null,'🔐 '+T('सुरक्षा','Security')),row(T('बदल / मंजुरीच्या रिक्वेस्ट','Change / approval requests'),String(chg.length)),row(T('माल तपासणीत फरक असलेले डिलिव्हरीवाले','Delivery staff with goods differences'),String(df.length),df.length?'#c92a2a':''),
+        df.length?h('div',{class:'small'},df.map(p=>h('div',null,'👤 '+p.name+': '+T('कमी ','short ')+fmtQ(p.short)+' · '+T('जास्त ','more ')+fmtQ(p.more)+' · '+T('खराब ','damaged ')+fmtQ(p.dmg)+' · '+inr(p.val)))):''));
+    const txt=['*SM Foods — '+fmtD(st.from)+' ते '+fmtD(st.to)+'*',G?'📦 '+T('माल: ','Goods: ')+inr(G.open)+' + '+inr(G.inV)+' − '+inr(G.outV)+' + '+inr(G.backV)+' = '+inr(G.close):'','💰 '+T('रोख ','Cash ')+inr(cash)+' · '+T('ऑनलाइन ','Online ')+inr(online)+' · '+T('चेक ','Cheque ')+inr(chq)+' · '+T('उधारी ','Credit ')+inr(later),'🏦 '+T('बँकेत: रोख ','Banked: cash ')+inr(depCash)+' · '+T('चेक ','cheque ')+inr(depChq),red.length?'🔴 '+red.join('\n🔴 '):'✅ '+T('सगळं बरोबर','All good')].filter(Boolean).join('\n');
+    f.append(h('button',{class:'btn',id:'ow_xl',onclick:()=>{const dl=[[T('तारीख','Date'),T('डिलिव्हरीवाला','Delivery person'),T('आयटम','Item'),T('परत यायला हवे','Should come back'),T('मोजले','Counted'),T('फरक','Diff'),T('खराब','Damaged'),T('कारण','Reason'),T('किंमत','Value')]];df.forEach(p=>p.lines.forEach(l=>dl.push([fmtD(l.date),p.name,l.name,l.back,l.counted,l.d,l.dmg,l.reason,l.val])));
+      dlXlsx('Owner report '+st.from+' to '+st.to+'.xlsx',[[T('सारांश','Summary'),[[T('विषय','Item'),T('रक्कम','Amount')],...(G?[[T('सुरुवातीचा स्टॉक','Opening stock'),G.open],[T('आला','In'),G.inV],[T('गेला','Out'),G.outV],[T('परत','Back'),G.backV],[T('शेवटचा स्टॉक','Closing stock'),G.close]]:[]),[T('बिलं','Bills'),gross],[T('रोख','Cash'),cash],[T('ऑनलाइन','Online'),online],[T('चेक','Cheque'),chq],[T('उधारी','Credit'),later],[T('बँकेत रोख','Cash banked'),depCash],[T('बँकेत चेक','Cheques banked'),depChq],[],[T('लक्ष द्या','Attention'),''],...red.map(x=>[x,''])]],[T('डिलिव्हरी फरक','Delivery differences'),dl]])}},'⬇ Excel'),
+      h('a',{class:'btn primary',id:'ow_wa',href:'https://wa.me/?text='+encodeURIComponent(txt),target:'_blank',rel:'noopener'},'📤 WhatsApp'))})}
+
+function stkView(){const C=stkCalc();
+  if(!C)return h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',null,'📦 '+T('स्टॉक','Stock')),h('div',{class:'card'},h('h3',null,T('सुरुवात करा','Get started')),
+    h('p',{class:'small'},T('1) सगळ्या गाड्या परत आल्यावर व्यापारमधून Stock Summary Excel काढा. 2) इथे टाका. मग खरेदी, गाडीत गेलेला माल आणि परत आलेला माल यावरून स्टॉक आपोआप चालेल — रोज मोजायची गरज नाही.','1) When all vehicles are back, export Stock Summary Excel from Vyapar. 2) Upload here. Then stock runs automatically from purchases, goods sent out and returns — no daily counting.')),
+    h('button',{class:'btn primary',id:'stk_open',onclick:stkOpenSheet},'⬆ '+T('सुरुवातीचा स्टॉक टाका','Upload opening stock'))));
+  const F=V.stkf||'all',q=norm(V.stkq||''),L=C.L,sumV=r2(L.reduce((a,x)=>a+Math.max(0,x.val),0)),tV=r2(L.reduce((a,x)=>a+x.tval,0)),old=L.filter(a=>a.old),neg=L.filter(a=>a.qty<0),td=today();
+  const tIn=r2(L.reduce((a,x)=>a+x.tIn*x.rate,0)),tOut=r2(L.reduce((a,x)=>a+x.tOut*x.rate,0)),tBack=r2(L.reduce((a,x)=>a+x.tBack*x.rate,0)),rp=L.filter(a=>a.retPend>0);
+  const shown=L.filter(a=>(!q||norm(a.name).includes(q))&&(F==='all'||(F==='old'&&a.old)||(F==='neg'&&a.qty<0)||(F==='out'&&a.trans>0)||(F==='zero'&&a.qty===0)||(F==='slow'&&a.slow)||(F==='low'&&a.avg>0&&a.cover<7)));
+  const tile=(l,v,c,id)=>h('div',{class:'card flat',id,style:'flex:1;min-width:110px;text-align:center;padding:8px'},h('div',{class:'small muted'},l),h('b',{style:'font-size:1.1rem;color:'+(c||'inherit')},v));
+  return h('div',{style:'display:flex;flex-direction:column;gap:12px'},
+    h('div',{class:'row sb'},h('h2',null,'📦 '+T('स्टॉक','Stock')),h('span',{class:'small muted'},T('सुरुवात: ','Since: ')+fmtD(C.D0))),
+    h('div',{class:'row',style:'flex-wrap:wrap;gap:8px'},tile(T('गोडाऊन स्टॉक','Godown stock'),inr(sumV),'',''),tile(T('अजून बाहेर (गाडीत)','Still out'),inr(tV),'',''),tile(T('जुना माल (90+ दिवस)','Old stock (90+ days)'),old.length+' SKU · '+inr(r2(old.reduce((a,x)=>a+x.val,0))),old.length?'var(--bad)':'','stk_oldt'),neg.length?tile(T('उणे स्टॉक (तपासा)','Negative (check)'),neg.length+' SKU','var(--bad)','stk_negt'):'',L.some(a=>a.slow)?tile('🐢 '+T('30 दिवस न हललेला','Not moved 30 days'),L.filter(a=>a.slow).length+' SKU · '+inr(r2(L.filter(a=>a.slow).reduce((a,x)=>a+x.val,0))),'#b45309','stk_slowt'):'',L.some(a=>a.avg>0&&a.cover<7)?tile('🛒 '+T('7 दिवसांत संपणारा','Runs out in 7 days'),L.filter(a=>a.avg>0&&a.cover<7).length+' SKU','var(--bad)','stk_lowt'):''),
+    (()=>{const now=r2(sumV+tV),morn=r2(L.reduce((a,x)=>a+(x.qty-x.tIn+x.tOut-x.tBack)*x.rate,0)),gw=r2(sumV),row=(l,v,c,b)=>h('div',{class:'row sb',style:'padding:5px 0;border-bottom:1px dashed var(--line)'+(b?';font-weight:800;font-size:1.08rem':'')},h('span',null,l),h('b',{style:'color:'+(c||'inherit')},v));
+      return h('div',{class:'card',id:'stk_today',style:'border-left:5px solid var(--accent)'},h('h3',null,'📊 '+T('आजचा माल हिशोब — ','Today\'s goods — ')+fmtD(td)),
+        row('🌅 '+T('सकाळी गोडाऊनमध्ये होता','In godown this morning'),inr(r2(L.reduce((a,x)=>a+(x.qty-x.tIn+x.tOut-x.tBack)*x.rate,0)))),
+        row('➕ '+T('आज माल आला (खरेदी)','Came in today (purchase)'),'+ '+inr(tIn),'var(--good)'),
+        row('🚚 '+T('आज गाडीत गेला','Went out today'),'− '+inr(tOut),'var(--bad)'),
+        row('↩️ '+T('आज परत आला','Came back today'),'+ '+inr(tBack),'var(--good)'),
+        row('🏬 '+T('आता गोडाऊनमध्ये शिल्लक','Now left in godown'),inr(gw),'',true),
+        tV?h('div',{class:'small muted',style:'margin-top:4px'},T('अजून दुकानात / गाडीत (हिशोब बाकी): ','Still at shops / in vehicles (not settled): ')+inr(tV)):'',
+        h('div',{class:'small muted'},T('हे सगळं आपोआप: खरेदी नोंद, व्यापार बिलं आणि डिलिव्हरीवाल्याने परत दाखवलेल्या मालावरून. काही भरायचं नाही.','All automatic: from purchases, Vyapar bills and returns marked by delivery staff. Nothing to fill.')))})(),
+    rp.length?h('div',{class:'small',style:'color:var(--bad)'},'⚠ '+rp.length+T(' आयटम परत आले, पण गोडाऊनला मिळाल्याची टिक अजून नाही (🏬 माल तपासणी).',' items came back but are not yet ticked as received (🏬 Goods check).')):'',
+    stkCountCard(C),
+    h('div',{class:'row',style:'flex-wrap:wrap;gap:6px'},h('button',{class:'btn primary',id:'stk_buy',onclick:()=>stkPurchSheet()},'➕ '+T('खरेदी (माल आला)','Purchase (goods in)')),h('button',{class:'btn',id:'stk_plist',onclick:stkPurchList},'🧾 '+T('खरेदी यादी','Purchases')),h('button',{class:'btn primary',id:'stk_owner',onclick:ownerSheet},'📊 '+T('मालक रिपोर्ट','Owner report')),h('button',{class:'btn',id:'stk_order',onclick:stkOrderSheet},'🛒 '+T('ऑर्डर यादी','Order list')),h('button',{class:'btn',id:'stk_claim',onclick:stkClaimSheet},'🧾 '+T('स्कीम / क्लेम','Schemes / claims')),h('button',{class:'btn',id:'stk_xl',onclick:()=>stkExcel(C)},'⬇ '+T('स्टॉक Excel','Stock Excel')),h('button',{class:'btn',id:'stk_vy',onclick:stkVyCompare},'🔁 '+T('व्यापारशी जुळवा','Match with Vyapar')),h('a',{class:'btn',id:'stk_wa',href:'https://wa.me/?text='+encodeURIComponent(stkSummaryText(C)),target:'_blank',rel:'noopener'},'📤 '+T('आजचा सारांश WhatsApp','Today\'s summary WhatsApp')),isMain()?h('button',{class:'btn ghost',id:'stk_reopen',onclick:stkOpenSheet},'↺ '+T('सुरुवातीचा स्टॉक बदला','Change opening stock')):''),
+    h('div',{class:'row',style:'gap:6px;flex-wrap:wrap'},h('input',{id:'stk_q',placeholder:'🔍 '+T('आयटम शोधा','Search item'),value:V.stkq||'',style:'flex:1;min-width:150px',oninput:e=>{V.stkq=e.target.value;clearTimeout(stkView.t);stkView.t=setTimeout(schedule,250)}}),
+      h('div',{class:'chips'},[['all',T('सगळे','All')],['old','🔴 '+T('जुना','Old')],['out','🚚 '+T('बाहेर','Out')],['neg','⚠ '+T('उणे','Negative')],['zero',T('संपलेले','Zero')],['slow','🐢 '+T('हळू','Slow')],['low','🛒 '+T('संपत आलेले','Running out')]].map(([k,l])=>h('button',{class:'chip opt',id:'stkf_'+k,'aria-pressed':String(F===k),onclick:()=>{V.stkf=k;schedule()}},l)))),
+    h('div',{class:'card'},h('div',{class:'tblw'},h('table',{class:'itbl',id:'stk_tbl'},h('thead',null,h('tr',null,[T('आयटम','Item'),T('स्टॉक','Stock'),T('बाहेर','Out'),T('किंमत','Value'),T('जुना','Age')].map((x,i)=>h('th',{class:i?'r':''},x)))),
+      h('tbody',null,shown.slice(0,400).map(a=>h('tr',{style:a.qty<0||a.old?'background:rgba(225,29,72,.07)':''},h('td',null,a.name,h('div',{class:'small muted'},[a.mrps.length?'MRP '+a.mrps.join('/'):'',a.unit,a.lastCnt?'🔢 '+fmtD(a.lastCnt):''].filter(Boolean).join(' · '))),
+        h('td',{class:'r',style:a.qty<0?'color:var(--bad);font-weight:700':'font-weight:700'},fmtQ(a.qty)),h('td',{class:'r'},a.trans?fmtQ(a.trans):''),h('td',{class:'r'},a.rate?inr(a.val):'—'),
+        h('td',{class:'r',style:a.old?'color:var(--bad);font-weight:700':''},a.age==null?'':a.age+T(' दि.',' d')))))),shown.length?'':h('div',{class:'empty'},T('काही नाही','Nothing')))))}
 
 /* ================= संध्याकाळी गोडाऊनमध्ये परत माल तपासणी ================= */
 const RREAS=()=>[['less',T('कमी आला','Came back less')],['more',T('जास्त आला','Came back more')],['shop',T('दुकानात राहिला','Left at shop')],['dmg',T('खराब/फुटला','Damaged')],['other',T('इतर','Other')]];
@@ -3437,24 +3676,77 @@ function liveCard(mine){
     if(b.payMode==='cash')L.cash+=a;else if(b.payMode==='online')L.online+=a;else if(b.payMode==='cheque'){L.cheque+=a;L.chequeN++}else if(LATER.includes(b.payMode))L.later+=a;else L.none+=a});
   return h('div',{class:'card',id:'live_card'},h('h3',null,'आत्तापर्यंतची वसुली'),
     h('div',{class:'grid cgrid',style:'margin-top:8px'},kpi('💵 कॅश',inr(L.cash)),kpi('🧾 चेक',inr(L.cheque),L.chequeN+' '+tx('चेक')),kpi('📲 ऑनलाइन',inr(L.online)),kpi('उधार / सही / नंतर',inr(L.later+L.none)),kpi('एक्सपायरी',inr(L.exp),L.expN+' दुकानं'))) }
+/* ===================== ⏪ कालची बाकी + आजची बिलं: कोणतंच बिल नजरेतून सुटू नये ===================== */
+const pendOf=u=>{const t=today(),lo=addDays(t,-30);return Object.values(S.bills).filter(b=>!b.deleted&&!b.outcome&&b.deliveryDate&&b.deliveryDate<=t&&b.deliveryDate>=lo&&(u?mineB(b,u):!!b.assignedTo))};
+const carryFrom=b=>b.odd&&b.odd<b.deliveryDate?b.odd:(b.deliveryDate&&b.deliveryDate<today()?b.deliveryDate:null);
+const carryAge=b=>{const o=b.outcome?null:carryFrom(b);return o?dayDiff(o,today()):0};
+const PR_L=()=>[['closed',T('दुकान बंद','Shop closed')],['owner',T('मालक नव्हता','Owner absent')],['time',T('वेळ पुरला नाही','Ran out of time')],['full',T('गाडी भरली','Vehicle full')],['money',T('पैसे नाहीत','No money')],['tmrw',T('उद्या बोलावलं','Asked to come tomorrow')]];
+const prLbl=k=>(PR_L().find(x=>x[0]===k)||[0,k])[1];
+const prToday=b=>b.pendReason&&b.pendReason.d===today()?b.pendReason:null;
+function carryBadge(b){const a=carryAge(b),pr=b.outcome?null:b.pendReason;if(!a&&!pr)return '';
+  return h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;margin:2px 0 4px'},a?h('span',{class:'pill bad',id:'cb_'+b.id},'⏪ '+(a===1?T('कालचं बाकी','Pending from yesterday'):a+T(' दिवस जुनं बाकी',' days old, pending'))):'',pr?h('span',{class:'pill warn'},'⏸ '+prLbl(pr.r)+(pr.d!==today()?' ('+fmtD(pr.d)+')':'')):'')}
+function pendReasonSheet(b){openSheet('⏸ '+T('हे बिल आज का दिलं नाही?','Why not delivered today?'),(body)=>{
+  body.append(h('div',{class:'small muted'},b.party+' · '+T('बिल ','Bill ')+b.inv+' · '+inr(b.total)),h('div',{class:'small muted'},T('हे बिल उद्याच्या यादीत सगळ्यात वर येईल.','This bill will be at the top of tomorrow\'s list.')),
+    h('div',{style:'display:flex;flex-direction:column;gap:8px;margin-top:10px'},PR_L().map(([k,l])=>h('button',{class:'btn',id:'pr_'+k,style:'justify-content:flex-start',onclick:async()=>{if(await wr('bills',b.id,{pendReason:{r:k,d:today(),at:Date.now(),by:ME.id}},'⏸ '+l)){toast('⏸ '+l);closeSheet()}}},l))))})}
+/* आजचं काम: कालची बाकी पण आजच्या यादीत */
+function todayWork(u){const t=today();return Object.values(S.bills).filter(b=>!b.deleted&&mineB(b,u)&&(b.deliveryDate===t||(!b.outcome&&b.deliveryDate&&b.deliveryDate<t&&b.deliveryDate>=addDays(t,-30))))}
+function workBanner(u){const L=todayWork(u);if(!L.length)return '';const old=L.filter(b=>carryAge(b)>0).length,tod=L.length-old,done=L.filter(b=>b.outcome).length,pct=Math.round(done*100/L.length);
+  return h('div',{class:'card',id:'wk_ban',style:'border-left:6px solid '+(done===L.length?'var(--good)':old?'var(--bad)':'var(--accent)')},
+    h('div',{class:'row sb'},h('b',{style:'font-size:1.05rem'},T('आजची ','Today ')+tod+(old?' + ⏪ '+T('कालची बाकी ','pending from earlier ')+old:'')+' = '+L.length+T(' बिलं',' bills')),h('b',{style:'font-size:1.2rem'},done+'/'+L.length)),
+    h('div',{style:'height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:6px'},h('div',{style:'height:100%;width:'+pct+'%;background:'+(pct===100?'var(--good)':'var(--accent)')})),
+    old?h('div',{class:'small',style:'color:var(--bad);margin-top:4px'},'⏪ '+T('कालची बाकी बिलं याच यादीत ⏪ खुणेने आहेत — आजची बिलं पण द्यायची आहेत.','Earlier pending bills are in this same list with ⏪ — today\'s bills must be delivered too.')):'')}
+/* दुपारी 2 नंतर: आजचं एकही बिल झालं नसेल तर डिलिव्हरीवाल्याला */
+function delNudge(){if(!ME||ME.role!=='delivery')return;const t=today(),k='dn14_'+t+'_'+ME.id;try{if(localStorage.getItem(k))return}catch(_){}
+  if(new Date().getHours()<14)return;const L=todayWork(ME.id);if(!L.length||L.some(b=>b.outcome))return;try{localStorage.setItem(k,'1')}catch(_){}
+  openSheet('⏰ '+T('आजची बिलं अजून सुरू नाहीत','Today\'s bills not started'),(body,foot)=>{body.append(h('p',{style:'font-size:1.1rem'},T('तुमच्याकडे ','You have ')+L.length+T(' बिलं आहेत आणि अजून एकही पूर्ण झालेलं नाही.',' bills and none is done yet.')),h('div',{class:'small muted'},L.filter(b=>carryAge(b)>0).length?'⏪ '+L.filter(b=>carryAge(b)>0).length+T(' कालची बाकी पण आहेत',' are pending from earlier'):''));foot.append(h('button',{class:'btn primary',onclick:()=>{closeSheet();V.tab='today';V.tcat='pend';schedule()}},T('बिलं बघा','See bills')))})}
+/* ॲडमिन: कालची न झालेली बिलं आपोआप आजच्या यादीत (मूळ तारीख जपून) */
+async function autoCarry(){if(!isAdm()||!navigator.onLine||window.__carry===today())return;const t=today();const L=Object.values(S.bills).filter(b=>!b.deleted&&!b.outcome&&b.assignedTo&&b.deliveryDate&&b.deliveryDate<t&&b.deliveryDate>=addDays(t,-30));window.__carry=t;
+  for(const b of L){await wr('bills',b.id,{deliveryDate:t,odd:b.odd||b.deliveryDate},'⏪ '+T('न झालेलं बिल आजच्या यादीत','Pending bill moved to today'))}}
+function reassignSheet(u){const L=pendOf(u);openSheet('🔄 '+uName(u)+T(' ची बाकी बिलं दुसऱ्याला द्या',' — give pending bills to someone else'),(body,foot,draw)=>{const st=reassignSheet.st=reassignSheet.st&&reassignSheet.st.u===u?reassignSheet.st:{u,to:'',sel:new Set(L.map(b=>b.id))};
+  body.append(h('label',{class:'f'},T('कोणाला द्यायची','Give to'),h('select',{id:'ra_to',onchange:e=>st.to=e.target.value},h('option',{value:''},'—'),deliverers().filter(x=>x.id!==u).map(x=>h('option',{value:x.id,selected:st.to===x.id},x.name)))),
+    h('div',{style:'display:flex;flex-direction:column;gap:4px;margin-top:8px'},L.map(b=>h('label',{class:'row',style:'gap:8px'},h('input',{type:'checkbox',class:'cbx',checked:st.sel.has(b.id),onchange:e=>{e.target.checked?st.sel.add(b.id):st.sel.delete(b.id)}}),h('span',{class:'small'},(carryAge(b)?'⏪ ':'')+b.party+' · '+b.inv+' · '+inr(b.total))))));
+  foot.append(h('button',{class:'btn primary',id:'ra_go',onclick:async()=>{if(!st.to){toast(T('कोणाला ते निवडा','Choose who'),true);return}let n=0;for(const id of st.sel){if(await wr('bills',id,{assignedTo:st.to,deliveryDate:today()},'🔄 '+uName(u)+' → '+uName(st.to)))n++}toast('✅ '+n+T(' बिलं ',' bills → ')+uName(st.to));closeSheet()}},T('द्या','Give')))})}
+/* ॲडमिन डॅशबोर्ड: आज अजून बाकी */
+function pendDashCard(){const t=today(),yd=addDays(t,-1),D=deliverers();
+  const rows=D.map(u=>{const L=todayWork(u.id),done=L.filter(b=>b.outcome).length,pend=L.filter(b=>!b.outcome),old=pend.filter(b=>carryAge(b)>0),tod=pend.filter(b=>!carryAge(b));
+    const col=!L.length?'':!pend.length?'🟢':done?'🟡':'🔴';return{u,L,done,pend,old,tod,col,amt:r2(pend.reduce((a,b)=>a+num(b.total),0))}}).filter(r=>r.L.length);
+  const un=Object.values(S.bills).filter(b=>!b.deleted&&!b.outcome&&!b.assignedTo&&(b.date||'')>=addDays(t,-7));
+  const old2=pendOf(null).filter(b=>carryAge(b)>=2).sort((a,b)=>carryAge(b)-carryAge(a));
+  const yNot=pendOf(null).filter(b=>carryFrom(b)===yd);
+  const totP=rows.reduce((a,r)=>a+r.pend.length,0);
+  if(!rows.length&&!un.length)return '';
+  return h('div',{class:'card',id:'pd_card',style:'border-left:6px solid '+(totP||un.length?'var(--bad)':'var(--good)')},
+    h('div',{class:'row sb'},h('h3',null,'🚚 '+T('आज अजून बाकी','Still pending today')),h('b',{style:'color:'+(totP?'var(--bad)':'var(--good)')},totP?totP+T(' बिलं',' bills'):'✅ '+T('सगळी झाली','All done'))),
+    un.length?h('div',{class:'small',id:'pd_un',style:'color:var(--bad);font-weight:700;margin:4px 0'},'⚠ '+un.length+T(' बिलं कोणालाच दिलेली नाहीत',' bills not assigned to anyone'),' ',h('button',{class:'btn sm',onclick:()=>{V.tab='bills';schedule()}},T('नेमा','Assign'))):'',
+    h('div',{class:'tblw'},h('table',{id:'pd_tbl'},h('thead',null,h('tr',null,['',T('डिलिव्हरीवाला','Delivery'),T('एकूण','Total'),T('झाली','Done'),T('⏪ कालची बाकी','⏪ Earlier'),T('आजची बाकी','Today pending'),'₹',''].map(x=>h('th',null,x)))),
+      h('tbody',null,rows.map(r=>h('tr',{style:r.col==='🔴'?'background:rgba(225,29,72,.07)':''},h('td',null,r.col),h('td',null,r.u.name),h('td',{class:'r'},String(r.L.length)),h('td',{class:'r'},String(r.done)),h('td',{class:'r',style:r.old.length?'color:var(--bad);font-weight:700':''},String(r.old.length)),h('td',{class:'r',style:r.tod.length?'font-weight:700':''},String(r.tod.length)),h('td',{class:'r'},inr(r.amt)),
+        h('td',null,r.pend.length?h('button',{class:'btn sm',id:'ra_'+r.u.id,onclick:()=>reassignSheet(r.u.id)},'🔄'):'')))))),
+    yNot.length?h('details',{id:'pd_y'},h('summary',null,'📋 '+T('कालची न झालेली बिलं (','Yesterday\'s not delivered (')+yNot.length+')'),yNot.map(b=>h('div',{class:'small'},uName(b.assignedTo)+' · '+b.party+' · '+b.inv+' · '+inr(b.total)+(b.pendReason?' · ⏸ '+prLbl(b.pendReason.r):' · '+T('कारण नाही','no reason'))))):'',
+    old2.length?h('details',{id:'pd_old',open:true},h('summary',{style:'color:var(--bad)'},'🔴 '+T('2+ दिवस जुनी बाकी बिलं (','Pending 2+ days (')+old2.length+')'),old2.map(b=>h('div',{class:'small'},carryAge(b)+T(' दि. · ',' d · ')+uName(b.assignedTo)+' · '+b.party+' · '+b.inv+' · '+inr(b.total)+(b.pendReason?' · ⏸ '+prLbl(b.pendReason.r):'')))):'')}
+/* ॲडमिन: संध्याकाळी 6 नंतर पॉपअप */
+function admNudge(){if(!isAdm())return;const t=today(),k='an18_'+t;try{if(localStorage.getItem(k))return}catch(_){}if(new Date().getHours()<18)return;
+  const R=deliverers().map(u=>({u,p:todayWork(u.id).filter(b=>!b.outcome)})).filter(x=>x.p.length);if(!R.length)return;try{localStorage.setItem(k,'1')}catch(_){}
+  openSheet('🔔 '+T('आज अजून बाकी बिलं','Bills still pending today'),(body,foot)=>{body.append(...R.map(x=>h('div',{class:'row sb',style:'padding:6px 0;border-bottom:1px solid var(--line)'},h('b',null,x.u.name),h('span',{style:'color:var(--bad);font-weight:700'},x.p.length+T(' बिलं',' bills')+(x.p.some(b=>carryAge(b))?' (⏪ '+x.p.filter(b=>carryAge(b)).length+')':'')+' · '+inr(r2(x.p.reduce((a,b)=>a+num(b.total),0)))))));foot.append(h('button',{class:'btn primary',onclick:()=>{closeSheet();V.tab='dash';schedule();setTimeout(()=>{const e=document.getElementById('pd_card');e&&e.scrollIntoView({behavior:'smooth'})},200)}},T('बघा','See')))})}
+
 function todayView(){
   const R=rg('dd'),d=R.to;const ranks=routeRanks(ME.id,d),plan0=routePlan(),hasRoute=Object.keys(ranks).length>0||Object.keys(plan0.serial).length>0,useRoute=hasRoute&&V.route!==false;
   const rk=b=>{const k=b.shopId||norm(b.party);return k in ranks?ranks[k]:2};
   const plan=routePlan(),sr=b=>plan.serial[bKey(b)];
   const key2=b=>sr(b)!=null?sr(b):1000+rk(b)*100;
-  let mine=Object.values(S.bills).filter(b=>mineB(b,ME.id)&&inR(b.deliveryDate,R)).sort((a,b)=>useRoute?(key2(a)-key2(b)||a.party.localeCompare(b.party)):a.party.localeCompare(b.party));
+  const isT=R.from===R.to&&R.to===today();
+  let mine=(isT?todayWork(ME.id):Object.values(S.bills).filter(b=>mineB(b,ME.id)&&inR(b.deliveryDate,R))).sort((a,b)=>useRoute?(key2(a)-key2(b)||a.party.localeCompare(b.party)):a.party.localeCompare(b.party));
   const all0=mine;
-  const cat=V.tcat||'pend',CF={all:()=>true,pend:b=>!b.outcome,done:b=>b.outcome==='delivered',can:b=>b.outcome==='cancelled',rs:b=>!!b.resch};
+  const cat=V.tcat||'pend',CF={old:b=>!b.outcome&&carryAge(b)>0,all:()=>true,pend:b=>!b.outcome,done:b=>b.outcome==='delivered',can:b=>b.outcome==='cancelled',rs:b=>!!b.resch};
   if(V.tq){const q=norm(V.tq);mine=mine.filter(b=>norm(b.party+' '+b.inv).includes(q)||(b.items||[]).some(x=>norm(x.name+' '+(x.code||'')).includes(q)))}else mine=mine.filter(CF[cat]||CF.pend);
-  const CL={all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं',rs:'🔁 Reschedule बिलं'};
+  const CL={old:'⏪ कालची बाकी',all:'सर्व बिलं',pend:'बाकी बिलं',done:'डिलिव्हर्ड बिलं',can:'कॅन्सल बिलं',rs:'🔁 Reschedule बिलं'};
   const tile=(l,v,k,cls,sub)=>h('button',{type:'button',class:'kpi '+({all:'kb',done:'kg',can:'kr',pend:'ka'}[k]||'')+' '+(cls||''),id:'kt_'+k,'aria-pressed':String(!V.tq&&cat===k),style:'text-align:left;cursor:pointer;font:inherit;color:inherit;'+(!V.tq&&cat===k?'outline:3px solid var(--accent);':''),onclick:()=>{V.tq='';V.tcat=k;schedule();setTimeout(()=>{const e=document.getElementById('cat_head');e&&e.scrollIntoView({behavior:'smooth',block:'start'})},60)}},h('div',{class:'l'},l),h('div',{class:'v'},v),sub?h('div',{class:'s'},sub):'');
   const t={n:all0.length,del:all0.filter(b=>b.outcome==='delivered').length,can:all0.filter(b=>b.outcome==='cancelled').length};
   t.pend=t.n-t.del-t.can;t.rs=all0.filter(b=>b.resch).length;
   return h('div',{style:'display:contents'},
-    h('h2',null,'आजची बिलं'),hvBanner(),h('div',{class:'card flat'},rangePick('dd',true)),
+    h('h2',null,'आजची बिलं'),hvBanner(),h('div',{class:'card flat'},rangePick('dd',true)),isT?workBanner(ME.id):(()=>{const n=todayWork(ME.id).filter(b=>!b.outcome).length;return n?h('div',{class:'card',id:'wk_go',style:'border-left:6px solid var(--bad)'},h('b',null,'⚠ '+T('आजची ','Today: ')+n+T(' बिलं बाकी आहेत',' bills pending')),' ',h('button',{class:'btn sm primary',id:'wk_today',onclick:()=>{V.rg.dd={k:'today',from:'',to:''};schedule()}},T('आजची बघा','See today'))):''})(),
     h('input',{id:'tq',placeholder:T('🔍 दुकान, बिल नंबर किंवा SKU शोधा','🔍 Search shop, bill no. or SKU'),value:V.tq||'',oninput:e=>{V.tq=e.target.value;schedule()}}),
     all0.length?h('button',{class:'btn',id:'my_pd',onclick:()=>pdSheet({basis:'del',date:R.to,uid:ME.id,ids:R.from===R.to?null:all0.map(b=>b.id)})},'📦 '+T('माझी Pick List / Dispatch List','My Pick List / Dispatch List')):'',
-    h('div',{class:'grid cgrid'},tile('एकूण बिलं',t.n,'all'),tile('डिलिव्हर',t.del+' / '+t.n,'done',t.del?'good':''),tile('कॅन्सल',t.can,'can',t.can?'bad':'',t.can?T('Reschedule इथून','Reschedule from here'):''),t.rs?tile('🔁 Reschedule',t.rs,'rs'):'',tile('बाकी',t.pend,'pend')),
+    h('div',{class:'grid cgrid'},tile('एकूण बिलं',t.n,'all'),tile('डिलिव्हर',t.del+' / '+t.n,'done',t.del?'good':''),tile('कॅन्सल',t.can,'can',t.can?'bad':'',t.can?T('Reschedule इथून','Reschedule from here'):''),t.rs?tile('🔁 Reschedule',t.rs,'rs'):'',tile('बाकी',t.pend,'pend'),isT&&all0.some(b=>carryAge(b)>0&&!b.outcome)?tile('⏪ '+T('कालची बाकी','Earlier pending'),all0.filter(b=>carryAge(b)>0&&!b.outcome).length,'old','bad'):''),
     h('label',{class:'row card flat',style:'gap:10px'},h('input',{type:'checkbox',id:'at_off',checked:!!F.atOffice,onchange:e=>{F.atOffice=e.target.checked;schedule()}}),h('span',null,'🏢 मी ऑफिसमधून नोंद करत आहे (दुकानाची जागा सेव्ह करू नको)')),
     locChipUser(),
     h('h3',{id:'cat_head',style:'margin:6px 0 0'},V.tq?tx('शोध निकाल (सर्व बिलं)')+' · '+mine.length:tx(CL[cat])+' · '+mine.length),
@@ -3502,7 +3794,7 @@ function shopInfoSheet(b){
 function billCard(b,plan){plan=plan||routePlan();const ser=plan.serial[bKey(b)],kmv=plan.km[bKey(b)];
   const shop=S.shops[b.shopId];const bk=bookedFor(b);const cl=expForBill(b);
   const done=b.outcome==='delivered'||b.outcome==='cancelled';
-  return h('div',{class:'card bill'},
+  return h('div',{class:'card bill',style:carryAge(b)?'border-left:5px solid var(--bad)':''},carryBadge(b),
     h('div',{class:'row sb'},h('div',{class:'grow'},ser!=null?h('span',{class:'pill',id:'sn_'+b.id,style:'margin-right:6px'},'#'+ser+(kmv!=null?' · '+(Math.round(kmv*10)/10)+' km':'')):'',h('b',null,b.party),shop&&shop.area?h('span',{class:'muted'},' — '+shop.area):'',h('div',{class:'small muted'},'बिल '+b.inv,b.loc?h('a',{href:'https://www.google.com/maps?q='+b.loc.lat+','+b.loc.lng,target:'_blank',rel:'noopener',style:'margin-left:8px'},'📍'):'')),
       h('div',{style:'text-align:right'},h('div',{class:'num',style:'font-weight:700;font-size:1.2rem'},inr(b.total)),pillOut(b),qPend('bills/'+b.id)?h('div',{class:'pill warn',id:'qp_'+b.id,style:'margin-top:4px'},'⏳ '+T('पाठवायचं बाकी','Not sent yet')):'')),
     (()=>{const si=shopInfo(b);return si.landmark||si.photo||si.phone?h('div',{class:'row',style:'gap:8px'},
@@ -3524,6 +3816,7 @@ function billCard(b,plan){plan=plan||routePlan();const ser=plan.serial[bKey(b)],
       :S.chg[b.id]&&S.chg[b.id].status==='pending'?[h('button',{class:'btn',id:'chg_'+b.id,disabled:true},'⏳ '+T('मंजुरीची वाट (Approval pending)','Approval pending')),h('span',{class:'pill warn',style:'white-space:normal'},chgLbl(S.chg[b.id].to&&S.chg[b.id].to.patch))]:[
         h('button',{class:'btn good',id:'dv_'+b.id,onclick:()=>deliverSheet(b)},'✓ डिलिव्हर'),
         h('button',{class:'btn bad',onclick:()=>cancelSheet(b)},'✕ कॅन्सल'),
+        (mineB(b,ME.id)||isMain())&&b.deliveryDate&&b.deliveryDate<=today()?h('button',{class:'btn'+(prToday(b)?' primary':''),id:'pr_'+b.id,onclick:()=>pendReasonSheet(b)},'⏸ '+(prToday(b)?prLbl(prToday(b).r):T('आज नाही (कारण)','Not today (reason)'))):'',
         b.resch&&(b.items||[]).length&&(!isAdm()||rsDirect())?h('button',{class:'btn',id:'idel_'+b.id,onclick:()=>itemDelSheet(b)},'🗑 '+T('आयटम काढा','Remove item')+(isAdm()?'':' ('+T('मंजुरी','approval')+')')):'',
         S.chg[b.id]&&S.chg[b.id].status==='rejected'&&S.chg[b.id].to&&S.chg[b.id].to.outcome==='itemdel'?h('div',{class:'small',style:'color:var(--bad);flex-basis:100%'},'✕ '+T('आयटम काढणं नाकारलं','Item removal rejected')+' ('+(S.chg[b.id].approvedByName||'')+')'+(S.chg[b.id].rejNote?': '+S.chg[b.id].rejNote:'')):''],
       h('button',{class:'btn'+(b.remark?' primary':''),id:'rm_'+b.id,onclick:()=>remarkSheet(b)},'📝 शेरा'),
@@ -3928,6 +4221,7 @@ function dayView(){
       h('div',{class:'row sb'},h('span',null,'वसूल करायचे '+inr(per.net)),h('span',{id:'st_diff',class:'pill '+(Math.abs(dd)<1?'good':'bad')},Math.abs(dd)<1?'हिशोब जुळला':'फरक '+inr(dd))),
       h('label',{class:'f'},'टीप (ऐच्छिक)',h('input',{id:'st_note',value:f.note,oninput:e=>f.note=e.target.value})),
       h('button',{class:'btn primary',onclick:async function(){
+        if(d===today()){const np=todayWork(ME.id).filter(b=>!b.outcome&&!prToday(b));if(np.length){toast('⚠ '+np.length+T(' बिलं बाकी आहेत. प्रत्येक बिल डिलिव्हर / कॅन्सल करा किंवा "⏸ आज नाही" मध्ये कारण टाका.',' bills are pending. Deliver / cancel each, or give a reason under "⏸ Not today".'),true);V.tab='today';V.tcat='pend';schedule();return}}
         const diff=r2(per.net-collOf(cur()));
         if(Math.abs(diff)>=1&&!confirmFlag('fl_'+key)){toast('फरक '+inr(diff)+' आहे. पुन्हा "सेव्ह" दाबल्यास तसाच सेव्ह होईल.',true);return}
         this.disabled=true;
@@ -4277,18 +4571,19 @@ function shSelBar(ss){if(RO())return null;const sel=[...shSel()].map(id=>S.shops
     h('button',{class:'btn sm',id:'shs_xl',onclick:()=>{const rows=[[T('दुकान','Shop'),T('एरिया','Area'),T('फोन','Phone'),'Landmark',T('स्थिती','Status')]];sel.forEach(x=>rows.push([x.name,x.area||'',x.phone||'',x.landmark||'',x.active===false?T('बंद','Off'):T('चालू','On')]));dlXlsx(T('निवडलेली दुकानं','Selected shops')+'.xlsx',[[T('दुकानं','Shops'),rows]])}},'Excel'),
     h('button',{class:'btn ghost sm',id:'shs_clr',onclick:()=>{shSel().clear();schedule()}},T('निवड काढा','Clear')))}
 function shopSheet(s){
-  const st={name:s?s.name:'',area:s?s.area||'':'',phone:s?s.phone||'':'',landmark:s?s.landmark||'':'',photo:s?s.photo||'':'',active:s?s.active!==false:true};
+  const st={lim:s&&s.lim?s.lim:'',name:s?s.name:'',area:s?s.area||'':'',phone:s?s.phone||'':'',landmark:s?s.landmark||'':'',photo:s?s.photo||'':'',active:s?s.active!==false:true};
   openSheet(s?'दुकान बदला':'नवं दुकान',(body,foot,draw)=>{
     body.append(h('p',{class:'muted small'},'एकाच नावाची दोन दुकानं असतील तर दोघांना वेगळा एरिया टाका, म्हणजे डिलिव्हरीवाल्याला निवडता येईल.'),
       h('label',{class:'f'},'नाव',h('input',{id:'sh_n',value:st.name,oninput:e=>st.name=e.target.value})),
       h('label',{class:'f'},'एरिया / रस्ता',h('input',{id:'sh_a',value:st.area,oninput:e=>st.area=e.target.value})),
       h('label',{class:'f'},'फोन',h('input',{id:'sh_p',value:st.phone,inputmode:'tel',oninput:e=>st.phone=e.target.value})),
       h('label',{class:'f'},'दुकानाची खूण (landmark)',h('input',{id:'sh_l',value:st.landmark,oninput:e=>st.landmark=e.target.value})),
+      h('label',{class:'f'},T('उधारी मर्यादा ₹ (फक्त या दुकानासाठी; रिकामं = सगळ्यांसाठीची मर्यादा)','Credit limit ₹ (this shop only; blank = common limit)'),h('input',{id:'sh_lim',value:st.lim,inputmode:'numeric',oninput:e=>st.lim=e.target.value})),
       assetsApi?h('label',{class:'f'},'दुकानाचा फोटो',h('input',{type:'file',id:'sh_f',accept:'image/*',onchange:async e=>{const f=e.target.files[0];if(!f)return;try{const r=await assetsApi.upload(await shrink(f),{type:'image/jpeg'});st.photo=r.id;draw()}catch(er){toast('फोटो जोडता आला नाही',true)}}})):'',
       st.photo?h('img',{src:window.__blob(st.photo),alt:'',style:'max-width:100%;border-radius:10px'}):'',
       s?h('label',{class:'row'},h('input',{type:'checkbox',id:'sh_c',checked:st.active,onchange:e=>st.active=e.target.checked}),'चालू आहे'):'');
     foot.append(h('button',{class:'btn primary',onclick:async()=>{if(!st.name.trim()){toast('नाव टाका',true);return}
-      if(await wr('shops',s?s.id:newId('shops'),{name:st.name.trim(),area:st.area.trim(),phone:st.phone.trim(),landmark:st.landmark.trim(),photo:st.photo||null,infoAt:Date.now(),active:st.active},s?'दुकान बदलले':'दुकान जोडले')){closeSheet();toast('सेव्ह झालं')}}},'सेव्ह'));
+      if(await wr('shops',s?s.id:newId('shops'),{name:st.name.trim(),area:st.area.trim(),phone:st.phone.trim(),landmark:st.landmark.trim(),photo:st.photo||null,infoAt:Date.now(),active:st.active,lim:num(st.lim)||null},s?'दुकान बदलले':'दुकान जोडले')){closeSheet();toast('सेव्ह झालं')}}},'सेव्ह'));
   });
 }
 function skusList(){
