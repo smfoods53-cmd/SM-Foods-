@@ -481,8 +481,17 @@ function stats(uid,ym,upto){
 const advAll=uid=>Object.entries(S.adv[uid]||{}).map(([id,r])=>({id,...r,dec:reqDec(uid,id)})).filter(a=>a.dec&&a.dec.status==='approved').sort((a,b)=>a.dec.at.localeCompare(b.dec.at));
 /* उचल कधी कापायची: हप्ते ठरवले असतील तर त्या महिन्यांत, नाहीतर (जुन्यासारखं) मंजुरीच्या महिन्यात पूर्ण */
 const advSched=(uid,a)=>{const p=S.emi[uid+'_'+a.id];return p&&p.sched?p.sched:{[ymOf(a.dec.at.slice(0,10))]:num(a.amount)}};
-const advList=(uid,ym)=>advAll(uid).map(a=>{const sc=advSched(uid,a),due=num(sc[ym]);if(!(due>0))return null;const ks=Object.keys(sc).filter(k=>num(sc[k])>0).sort();
+const advList0=(uid,ym)=>advAll(uid).map(a=>{const sc=advSched(uid,a),due=num(sc[ym]);if(!(due>0))return null;const ks=Object.keys(sc).filter(k=>num(sc[k])>0).sort();
   return{...a,full:num(a.amount),amount:due,inst:ks.length>1?(ks.indexOf(ym)+1)+'/'+ks.length:''}}).filter(Boolean);
+/* उचल/कपात पगारापेक्षा जास्त झाली तर उरलेली रक्कम पुढच्या महिन्यात आपोआप कापली जाते (लॉक महिन्याचा आकडा बदलत नाही; रक्कम पुढच्या उघड्या महिन्यात जाते) */
+let _cfC={},_cfT=0;
+function carryIn(uid,ym){const now=Date.now();if(now-_cfT>800){_cfC={};_cfT=now}const k=uid+'|'+ym;if(k in _cfC)return _cfC[k];
+  const sl=S.sal[uid]||{},f=ymOf(sl.from||(ym+'-01'));let c=0;
+  for(let m=f;m<ym;m=addMonth(m,1)){_cfC[uid+'|'+m]=c;const st=stats(uid,m,endOf(m)),raw=st.earned-advList0(uid,m).reduce((x,a)=>x+num(a.amount),0)-ledTotal(uid,m,'pur')-ledTotal(uid,m,'pen');
+    if(isLocked(m))c=Math.round(c+(raw<0?-raw:0));else{const r2_=raw-c;c=r2_<0?Math.round(-r2_):0}}
+  return _cfC[k]=c}
+const advList=(uid,ym)=>{const L=advList0(uid,ym),c=isLocked(ym)?0:carryIn(uid,ym);if(!(c>0))return L;const pm=addMonth(ym,-1);
+  return L.concat([{id:'cf_'+ym,amount:c,full:c,carry:true,reason:T('मागच्या महिन्यातून पुढे आलेली उचल / कपात (पगारापेक्षा जास्त होती)','Carried from previous month (deductions exceeded pay)'),dec:{at:pm+'-'+pad(lastDay(pm))+'T12:00:00.000Z',receipt:T('पुढे आलेली','Carried')},inst:''}])};
 const advTotal=(uid,ym)=>advList(uid,ym).reduce((s,a)=>s+num(a.amount),0);
 const endOf=ym=>{const t=today();const e=ym+'-'+pad(lastDay(ym));return t<e?t:e};
 const empList=()=>Object.entries(S.emps).map(([id,e])=>({id,...e,sal:S.sal[id]})).filter(e=>!e.sal||(e.sal.active!==false&&!(e.sal.exit&&e.sal.exit<today()))).sort((a,b)=>a.name.localeCompare(b.name));
@@ -992,8 +1001,8 @@ function bdHisaab(uids,yms){if(!ADMIN)return;const st={ym:yms.slice().sort().pop
             h('tr',null,h('td',null,T('कमाई','Earned')),h('td',{class:'r'},inr(d.earned))),
             h('tr',null,h('td',null,T('उचल','Advance')),h('td',{class:'r'},'− '+inr(d.a))),
             h('tr',null,h('td',null,T('खरेदी + दंड','Purchases + penalties')),h('td',{class:'r'},'− '+inr(d.pu+d.pe))),
-            h('tr',null,h('td',null,h('b',null,T('देय पगार','Payable'))),h('td',{class:'r',style:'color:'+(d.net<0?'var(--bad)':'var(--good)')},h('b',null,(d.net<0?'−':'')+inr(Math.abs(d.net))))),
-            R?h('tr',null,h('td',null,T('दिला','Paid'),pays.length?h('div',{class:'small muted'},pays.map(p=>(PM_L()[p.mode]||p.mode)+' '+inr(p.amt)+' · '+fmtD(p.date||String(p.at).slice(0,10))).join(' | ')):''),h('td',{class:'r',style:'color:#2b8a3e'},'− '+inr(R.paid))):'',
+            h('tr',null,h('td',null,h('b',null,T('देय पगार','Payable')),d.carryOut&&!d.prov?h('div',{class:'small',style:'color:#c92a2a'},'➜ '+inr(d.carryOut)+T(' कपात जास्त — ',' over pay — ')+monthName(addMonth(st.ym,1))+T(' च्या पगारातून कापले जातील',' pay will deduct it')):''),h('td',{class:'r',style:'color:'+(d.net<0?'var(--bad)':'var(--good)')},h('b',null,(d.net<0?'−':'')+inr(Math.abs(d.net))))),
+            R?h('tr',null,h('td',null,T('दिला','Paid'),pays.length?h('div',{class:'small muted'},pays.map(p=>(PM_L()[p.mode]||p.mode)+' '+inr(p.amt)+(p.extra?' + '+inr(p.extra)+T(' उचल → ',' adv → ')+monthName(addMonth(st.ym,1)):'')+' · '+fmtD(p.date||String(p.at).slice(0,10))).join(' | ')):''),h('td',{class:'r',style:'color:#2b8a3e'},'− '+inr(R.paid))):'',
             R?h('tr',{id:'bh_due_'+uid},h('td',null,h('b',null,R.cur&&!R.paid?T('बाकी (चालू महिना)','Due (current month)'):T('बाकी','Due'))),h('td',{class:'r',style:'color:'+(R.bal>0?'#c92a2a':R.bal<0?'#7048e8':'#2b8a3e')},h('b',null,R.bal>0?inr(R.bal):R.bal<0?T('जास्त ','Over ')+inr(-R.bal):'✓ '+T('सगळा दिला','Fully paid')))):'')),
           R&&R.chg?h('div',{class:'small',style:'color:#c92a2a;font-weight:700;margin-top:4px'},'⚠ '+T('पगार देताना देय ','When paid, net was ')+inr(R.snap.net)+T(' होतं, आता ',' — now ')+inr(R.net)+' ('+(R.chg>0?'+':'')+inr(R.chg)+')',' ',h('button',{class:'btn sm',onclick:async()=>{if(await sbSnap(uid,st.ym,true)){toast(T('नवीन आकडा जपला','New figure saved'));draw()}}},'✔ '+T('नवीन आकडा मान्य','Accept new figure'))):'',
           h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap;gap:6px'},R?h('button',{class:'btn sm'+(R.bal>0?' primary':''),id:'bh_pay_'+uid,onclick:()=>{st.pay={key,amt:Math.max(0,R.bal),mode:'cash',date:today(),note:''};draw()}},'➕ '+T('पैसे दिले','Paid money')):'',h('button',{class:'btn sm',onclick:()=>{closeSheet();bdSheet(uid)}},'📅 '+T('हजेरी लावा','Add attendance')),h('button',{class:'btn sm',id:'bh_slip_'+uid,onclick:()=>sbSlips([{uid,ym:st.ym}],'Salary slip '+nm(uid)+' '+st.ym)},'📄 '+T('स्लिप PDF','Slip PDF')),h('button',{class:'btn sm',id:'bh_book_'+uid,onclick:()=>{closeSheet();setTimeout(()=>salBookSheet(uid),30)}},'💰 '+T('पगार खातं','Salary book'))),
@@ -1255,27 +1264,37 @@ function sbAll(){const E=empList().filter(e=>S.sal[e.id]),rows=[];E.forEach(e=>s
 function sbDueTotal(){if(!ADMIN||!adminOK)return null;const R=sbAll().filter(r=>!r.cur&&r.bal>0);return{amt:R.reduce((a,r)=>a+r.bal,0),ppl:new Set(R.map(r=>r.uid)).size,mon:new Set(R.map(r=>r.ym)).size}}
 async function sbSnap(uid,ym,force){const sl=S.sal[uid]||{},sn={...(sl.snap||{})};if(sn[ym]&&!force)return true;const c=sbCalc(uid,ym);sn[ym]={...c,at:new Date().toISOString()};
   if(await wr('sal/'+uid,{snap:sn},true)){S.sal[uid]={...sl,snap:sn};return true}return false}
-async function sbPay(uid,ym,amt,mode,date,note){const sl=S.sal[uid]||{},P={...(sl.pays||{})},list=salPays(uid,ym).map(x=>({...x}));list.push({amt:Math.round(amt),mode,date,note:note||'',at:new Date().toISOString()});P[ym]=list;
+async function sbPay(uid,ym,amt,mode,date,note,toAdv){const sl=S.sal[uid]||{},P={...(sl.pays||{})},list=salPays(uid,ym).map(x=>({...x}));amt=Math.round(amt);
+  /* जास्त दिले तर: बाकी इतकाच पगार, उरलेले पुढच्या महिन्यात उचल म्हणून आपोआप कापले जातील (कारणासह) */
+  const due=Math.max(0,sbRow(uid,ym).bal),ent={amt,mode,date,note:note||'',at:new Date().toISOString()};
+  if(toAdv&&amt>due){const extra=amt-due,nx=addMonth(ym,1),id='x'+Date.now().toString(36),at=(nx+'-01')+'T06:30:00.000Z';
+    const rq={amount:extra,reason:T('पगारात जास्त दिले — ','Extra paid with salary — ')+monthName(ym)+(note?' · '+note:''),at:new Date().toISOString(),byAdmin:true,auto:'salx'};
+    const dc={uid,kind:'adv',status:'approved',paid:true,note:T('पगार जास्त दिला → पुढच्या महिन्यात कापणार','Salary overpaid → deduct next month'),by:'admin',at,receipt:'SALX-'+ym.replace('-','')};
+    if(!(await wr('adv/'+uid+'/r/'+id,rq))||!(await wr('dec/'+uid+'_'+id,dc)))return false;(S.adv[uid]=S.adv[uid]||{})[id]=rq;S.dec[uid+'_'+id]=dc;ent.amt=due;ent.extra=extra;ent.xadv=id}
+  list.push(ent);P[ym]=list;
   const tot=list.reduce((a,x)=>a+num(x.amt),0),pm={...(sl.paid||{})};pm[ym]={mode,amt:tot,at:new Date().toISOString()};const sn={...(sl.snap||{})};if(!sn[ym])sn[ym]={...sbCalc(uid,ym),at:new Date().toISOString()};
   if(await wr('sal/'+uid,{pays:P,paid:pm,snap:sn},true)){S.sal[uid]={...sl,pays:P,paid:pm,snap:sn};return true}return false}
-async function sbUndo(uid,ym,i){const sl=S.sal[uid]||{},P={...(sl.pays||{})},list=salPays(uid,ym).map(x=>({...x}));list.splice(i,1);P[ym]=list;const pm={...(sl.paid||{})};const tot=list.reduce((a,x)=>a+num(x.amt),0);
+async function sbUndo(uid,ym,i){const sl=S.sal[uid]||{},P={...(sl.pays||{})},list=salPays(uid,ym).map(x=>({...x}));const gone=list[i];if(gone&&gone.xadv){const k=uid+'_'+gone.xadv;if(await wr('dec/'+k,{status:'cancelled',note:T('पगाराची नोंद काढली','Salary entry removed')},true))S.dec[k]={...(S.dec[k]||{}),status:'cancelled'}}list.splice(i,1);P[ym]=list;const pm={...(sl.paid||{})};const tot=list.reduce((a,x)=>a+num(x.amt),0);
   if(tot>0)pm[ym]={mode:list[list.length-1].mode,amt:tot,at:list[list.length-1].at};else delete pm[ym];if(await wr('sal/'+uid,{pays:P,paid:pm},true)){S.sal[uid]={...sl,pays:P,paid:pm};return true}return false}
 async function sbSlips(list,name){const pages=[];toast(T('स्लिप बनत आहेत…','Making slips…'));for(const r of list){const c=await slipCanvas(slipData(r.uid,r.ym));pages.push(cvJpeg(c))}if(!pages.length)return;
   const blob=jpegsToPdf(pages),fn=safeName(name)+'.pdf';if(dlApi){try{await dlApi.save({filename:fn,data:new Uint8Array(await blob.arrayBuffer())});toast('✅ '+pages.length+T(' स्लिप',' slips'));return}catch(e){if(e&&e.code==='declined')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.append(a);a.click();setTimeout(()=>a.remove(),2000)}
-function sbPayForm(r,draw,st){const f=st.pay;return h('div',{class:'card flat',id:'sbp_form',style:'margin-top:6px'},h('div',{class:'fields'},
-    h('label',{class:'f'},T('रक्कम ₹','Amount ₹'),h('input',{id:'sbp_a',type:'number',inputmode:'numeric',value:f.amt,oninput:e=>f.amt=e.target.value})),
+function sbPayForm(r,draw,st){const f=st.pay;if(f.xadv===undefined)f.xadv=true;const due=Math.max(0,r.bal);
+  const hint=h('div',{class:'small',id:'sbp_hint',style:'color:#7048e8;font-weight:600'});const upd=()=>{const a=num(f.amt);hint.textContent=a>due?(f.xadv?'➜ '+T('पगार ','Salary ')+inr(due)+' + '+inr(a-due)+T(' उचल — ',' advance — ')+monthName(addMonth(r.ym,1))+T(' च्या पगारातून कापले जातील',' pay will deduct it'):'⚠ '+inr(a-due)+T(' जास्त — फक्त "जास्त दिला" असं दिसेल',' extra — will just show as overpaid')):''};
+  setTimeout(upd,0);return h('div',{class:'card flat',id:'sbp_form',style:'margin-top:6px'},h('div',{class:'small muted'},T('या महिन्याचं बाकी: ','Due this month: ')+inr(due)),h('div',{class:'fields'},
+    h('label',{class:'f'},T('रक्कम ₹','Amount ₹'),h('input',{id:'sbp_a',type:'number',inputmode:'numeric',value:f.amt,oninput:e=>{f.amt=e.target.value;upd()}})),
     h('label',{class:'f'},T('तारीख','Date'),h('input',{id:'sbp_d',type:'date',value:f.date,max:today(),onchange:e=>f.date=e.target.value})),
     h('label',{class:'f'},T('टीप','Note'),h('input',{id:'sbp_n',value:f.note,oninput:e=>f.note=e.target.value}))),
   h('div',{class:'chips'},Object.entries(PM_L()).map(([k,l])=>h('button',{class:'chip opt',id:'sbp_m_'+k,'aria-pressed':String(f.mode===k),onclick:()=>{f.mode=k;draw()}},l))),
-  h('div',{class:'row',style:'margin-top:6px'},h('button',{class:'btn primary sm',id:'sbp_go',onclick:async()=>{const a=num(f.amt);if(a<=0){toast(T('रक्कम टाका','Enter amount'),true);return}if(await sbPay(r.uid,r.ym,a,f.mode,f.date,f.note)){toast('✅ '+nm(r.uid)+' · '+inr(a));st.pay=null;draw()}}},T('सेव्ह','Save')),h('button',{class:'btn sm',onclick:()=>{st.pay=null;draw()}},T('रद्द','Cancel'))))}
+  h('label',{class:'row',style:'gap:8px;margin-top:6px'},h('input',{type:'checkbox',class:'cbx',id:'sbp_x',checked:f.xadv,onchange:e=>{f.xadv=e.target.checked;upd()}}),h('span',{class:'small'},T('बाकीपेक्षा जास्त दिले तर जास्तीचे पैसे पुढच्या महिन्याच्या पगारातून उचल म्हणून कापा (कारणासह)','If more than due, deduct the extra from next month\'s pay as advance (with remark)'))),hint,
+  h('div',{class:'row',style:'margin-top:6px'},h('button',{class:'btn primary sm',id:'sbp_go',onclick:async()=>{const a=num(f.amt);if(a<=0){toast(T('रक्कम टाका','Enter amount'),true);return}if(await sbPay(r.uid,r.ym,a,f.mode,f.date,f.note,f.xadv)){toast('✅ '+nm(r.uid)+' · '+inr(a));st.pay=null;draw()}}},T('सेव्ह','Save')),h('button',{class:'btn sm',onclick:()=>{st.pay=null;draw()}},T('रद्द','Cancel'))))}
 function sbEmpCard(r,draw,st){const S0=SB_ST()[r.st],key=r.uid+'_'+r.ym,pays=salPays(r.uid,r.ym);
   return h('div',{class:'card flat',id:'sbr_'+key,style:'padding:8px 10px;border-left:4px solid '+({ok:'#2b8a3e',part:'#f59e0b',due:'#c92a2a',over:'#7048e8',run:'#868e96'}[r.st])},
     h('div',{class:'row sb'},h('b',null,S0[0]+' '+(st.mode==='emp'?monthName(r.ym):nm(r.uid))),h('b',{style:'color:'+(r.bal>0?'#c92a2a':'inherit')},r.bal>0?T('बाकी ','Due ')+inr(r.bal):r.bal<0?T('जास्त ','Over ')+inr(-r.bal):'✓')),
     h('div',{class:'small'},T('पगार ','Salary ')+inr(r.monthly)+' · '+T('पगारी दिवस ','Paid days ')+fmtN(r.days)+' · '+T('कमाई ','Earned ')+inr(r.earned)+' · '+T('उचल ','Adv ')+inr(r.adv)+' · '+T('खरेदी ','Pur ')+inr(r.pur)+' · '+T('दंड ','Pen ')+inr(r.pen)),
     h('div',{class:'small'},h('b',null,T('देय ','Net ')+inr(r.net)),' · '+T('दिला ','Paid ')+inr(r.paid)),
     r.chg?h('div',{class:'small',style:'color:#c92a2a;font-weight:700'},'⚠ '+T('पगार देताना देय ','When paid, net was ')+inr(r.snap.net)+T(' होतं, आता ',' — now ')+inr(r.net)+' ('+(r.chg>0?'+':'')+inr(r.chg)+T(') — नंतर हजेरी/दंड/पगार बदलला',') — attendance/penalty/salary changed later')):'',
-    pays.length?h('div',{class:'small muted'},pays.map((p,i)=>h('span',{style:'display:inline-flex;align-items:center;gap:4px;margin-right:8px'},(PM_L()[p.mode]||p.mode)+' '+inr(p.amt)+' · '+fmtD(p.date||String(p.at).slice(0,10)),isLocked(r.ym)?'':h('button',{class:'btn sm ghost',title:T('ही नोंद काढा','Remove'),onclick:async()=>{if(await sbUndo(r.uid,r.ym,i)){toast(T('काढलं','Removed'));draw()}}},'✕')))):'',
+    pays.length?h('div',{class:'small muted'},pays.map((p,i)=>h('span',{style:'display:inline-flex;align-items:center;gap:4px;margin-right:8px'},(PM_L()[p.mode]||p.mode)+' '+inr(p.amt)+(p.extra?' + '+inr(p.extra)+T(' उचल → ',' adv → ')+monthName(addMonth(r.ym,1)):'')+' · '+fmtD(p.date||String(p.at).slice(0,10)),isLocked(r.ym)?'':h('button',{class:'btn sm ghost',title:T('ही नोंद काढा','Remove'),onclick:async()=>{if(await sbUndo(r.uid,r.ym,i)){toast(T('काढलं','Removed'));draw()}}},'✕')))):'',
     h('div',{class:'row',style:'gap:6px;margin-top:4px;flex-wrap:wrap'},
       h('button',{class:'btn sm'+(r.bal>0?' primary':''),id:'sbpay_'+key,onclick:()=>{st.pay={key,amt:Math.max(0,r.bal),mode:'cash',date:today(),note:''};draw()}},'➕ '+T('पैसे दिले','Paid money')),
       h('button',{class:'btn sm',id:'sbsl_'+key,onclick:()=>sbSlips([r],'Salary slip '+nm(r.uid)+' '+r.ym)},'📄 '+T('स्लिप PDF','Slip PDF')),
@@ -1296,6 +1315,7 @@ function salBookSheet(only){if(!ADMIN||!adminOK)return;const st={mode:only?'emp'
         h('div',{style:'display:flex;flex-direction:column;gap:6px;margin-top:6px'},R.map(r=>sbEmpCard(r,draw,st))))}
     else{const uid=st.uid||(E[0]&&E[0].id)||'';st.uid=uid;const R=all.filter(r=>r.uid===uid).sort((a,b2)=>b2.ym.localeCompare(a.ym));let run=0;const runMap={};R.slice().reverse().forEach(r=>{if(!r.cur)run+=r.bal;runMap[r.ym]=run});
       b.append(h('label',{class:'f'},T('कर्मचारी','Employee'),h('select',{id:'sb_emp',onchange:e=>{st.uid=e.target.value;draw()}},E.map(e=>h('option',{value:e.id,selected:e.id===uid},e.name)))),
+        (()=>{const sl=S.sal[uid]||{};if(!sl.exit)return '';const ow=carryIn(uid,addMonth(ymOf(sl.exit),1));return ow>0?h('div',{class:'card flat',id:'sb_owe',style:'padding:8px 10px;border-left:4px solid #c92a2a;color:#c92a2a;font-weight:700'},'⚠ '+T('सोडून गेला — त्याच्याकडून येणं बाकी (उचल/कपात): ','Left — still to recover from them (advance/deductions): ')+inr(ow)):''})(),
         h('div',{class:'card flat',style:'padding:8px 10px'},h('b',null,T('एकूण (मागचे महिने): ','Overall (past months): ')),run>0?h('span',{style:'color:#c92a2a;font-weight:700'},inr(run)+T(' त्याला द्यायचे बाकी',' still to pay')):run<0?h('span',{style:'color:#7048e8;font-weight:700'},inr(-run)+T(' जास्त दिले',' paid extra')):h('span',{style:'color:#2b8a3e;font-weight:700'},'✓ '+T('सगळं दिलं','All paid'))),
         h('div',{class:'row',style:'gap:6px'},h('button',{class:'btn sm',id:'sb_eslips',onclick:()=>sbSlips(R.filter(r=>!r.cur).slice().reverse(),'Salary slips '+nm(uid))},'📄 '+T('सगळ्या महिन्यांच्या स्लिप (एक PDF)','All monthly slips (one PDF)'))),
         h('div',{style:'display:flex;flex-direction:column;gap:6px;margin-top:6px'},R.map(r=>sbEmpCard(r,draw,st))))}
@@ -1367,7 +1387,7 @@ function slipData(uid,ym){const e=S.emps[uid]||{},sl=S.sal[uid]||{};const up=end
   const a=Math.round(advTotal(uid,ym)),pu=Math.round(ledTotal(uid,ym,'pur')),pe=Math.round(ledTotal(uid,ym,'pen')),earned=Math.round(s.earned);
   const lastD=ym+'-'+pad(lastDay(ym));
   return{uid,ym,name:e.name||uid,code:empCode(uid),phone:e.phone||'',grp:catOf(uid)==='office'?'Office · ऑफिस':'Field / Delivery · डिलिव्हरी',from:sl.from||e.joined||'',exit:sl.exit||'',
-    s,a,pu,pe,earned,net:earned-a-pu-pe,prov:up<lastD&&!(sl.exit&&sl.exit<=today()),up,lastD,slipNo:'SL-'+empCode(uid)+'-'+ym.replace('-',''),adv,led}}
+    s,a,pu,pe,earned,net:Math.max(0,earned-a-pu-pe),carryOut:Math.max(0,a+pu+pe-earned),prov:up<lastD&&!(sl.exit&&sl.exit<=today()),up,lastD,slipNo:'SL-'+empCode(uid)+'-'+ym.replace('-',''),adv,led}}
 function rrect(g,x,y,w,hh,r,fill,stroke){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+hh,r);g.arcTo(x+w,y+hh,x,y+hh,r);g.arcTo(x,y+hh,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke()}}
 async function slipCanvas(d){
   try{await Promise.race([Promise.all([document.fonts.load('400 20px Hind'),document.fonts.load('700 20px Hind')]),new Promise(r=>setTimeout(r,1500))])}catch(_){}
@@ -1508,7 +1528,18 @@ function dashSalary(){if(!ADMIN||!adminOK)return '';const cm=ymOf(today()),pm=ad
     h('div',{class:'tw'},h('table',{id:'ds_tbl'},h('thead',null,h('tr',null,['',T('कर्मचारी','Employee'),T('देय','Net'),T('दिला','Paid'),T('बाकी','Due'),T('एकूण बाकी','Total due'),''].map(x=>h('th',null,x)))),
       h('tbody',null,rows.map(({e,r,over})=>h('tr',{id:'dsr_'+e.id,style:'cursor:pointer',onclick:()=>bdHisaab([e.id],[ym])},h('td',null,r?SB_ST()[r.st][0]+(r.chg?'⚠':''):''),h('td',null,e.name),h('td',{class:'r'},r?inr(r.net):'—'),h('td',{class:'r',style:'color:#2b8a3e'},r?inr(r.paid):'—'),
         h('td',{class:'r',style:r&&r.bal>0?'color:#c92a2a;font-weight:700':''},r?(r.bal<0?T('जास्त ','over ')+inr(-r.bal):inr(r.bal)):'—'),h('td',{class:'r',style:over>0?'color:#c92a2a':''},inr(over)),h('td',null,'›')))))),
-    h('div',{class:'row',style:'margin-top:6px'},h('button',{class:'btn sm primary',id:'ds_book',onclick:()=>salBookSheet()},'💰 '+T('पूर्ण पगार खातं','Full salary book'))))}
+    h('div',{class:'small muted',style:'margin-top:6px'},T('कर्मचाऱ्याच्या ओळीवर टॅप = त्याचा हिशोब, ➕ पैसे दिले, स्लिप, ✏️ पगार बदल.','Tap an employee = their pay calc, ➕ paid, slip, ✏️ salary change.')),
+    h('div',{class:'row',id:'ds_acts',style:'margin-top:6px;flex-wrap:wrap;gap:6px'},
+      h('button',{class:'btn sm primary',id:'ds_book',onclick:()=>salBookSheet()},'💰 '+T('पगार खातं','Salary book')),
+      h('button',{class:'btn sm',id:'ds_calc',onclick:()=>bdHisaab(E.map(e=>e.id),[ym])},'🧮 '+T('पगार हिशोब','Pay calc')),
+      h('button',{class:'btn sm',id:'ds_pay',onclick:()=>paySheet(ym)},'🏦 '+T('पगार यादी','Payroll list')),
+      h('button',{class:'btn sm',id:'ds_bd',onclick:()=>bdSheet()},'📅 '+T('मागील हजेरी','Past attendance')),
+      h('button',{class:'btn sm',id:'ds_adv',onclick:()=>bdAdvSheet()},'💵 '+T('मागील उचल','Past advance')),
+      h('button',{class:'btn sm',id:'ds_pen',onclick:()=>bdLedPick('pen')},'⚠️ '+T('मागील दंड','Past penalty')),
+      h('button',{class:'btn sm',id:'ds_pur',onclick:()=>bdLedPick('pur')},'🛒 '+T('मागील खरेदी','Past purchase')),
+      h('button',{class:'btn sm',id:'ds_emi',onclick:()=>emiSheet()},'💳 '+T('उचल हप्ते','Instalments')),
+      h('button',{class:'btn sm',id:'ds_rp',onclick:()=>rpSheet()},'📑 '+T('कालावधी रिपोर्ट','Period report')),
+      h('button',{class:'btn sm',id:'ds_au',onclick:()=>auditSheet()},'📜 '+T('बदलांची नोंद','Change log'))))}
 function dashBlock(L){const ym=ymOf(today());return h('div',{class:'dash-g'},dashAlerts(),dashSalary(),dashTrend(L),dashPct(L,ym),dashMoney(L,ym),dashStars(L,ym),dashBday(L),dashOpenEnd(L))}
 /* कर्मचाऱ्याचा स्वतःचा डॅशबोर्ड */
 function empDash(){const ym=ymOf(today()),w=workDays(UID,ym),lt=lateList(UID,ym),pct=attPct(UID,ym),dd=(((S.att[UID]||{})[ym]||{}).days)||{};
