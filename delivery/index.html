@@ -703,7 +703,7 @@ function newId(coll){return db.collection(coll).doc().id}
 const cutoff=()=>addDays(today(),-150);
 function subscribe(coll,ranged){
   const q=ranged?db.collection(coll).where('date','>=',cutoff()):db.collection(coll);
-  q.onSnapshot(snap=>{const o={},bin={};snap.docs.forEach(d=>{const x={...d.data(),id:d.id};if(coll==='bills'&&x.deleted)bin[d.id]=x;else o[d.id]=x});S[coll]=o;if(coll==='bills')S.bin=bin;S.ready[coll]=true;schedule()},
+  q.onSnapshot(snap=>{const o={},bin={};snap.docs.forEach(d=>{const x={...d.data(),id:d.id};if(coll==='bills'&&x.deleted)bin[d.id]=x;else o[d.id]=x});S[coll]=o;if(coll==='stk')window.__stkL=1;if(coll==='bills')S.bin=bin;S.ready[coll]=true;schedule()},
     e=>{S.err=e;schedule()});
 }
 
@@ -871,7 +871,7 @@ function render(){
   const views={stk:stkView,rchk:rcView,task:taskView,sett:settleView,coll:collView,vchk:vyView,collj:collJobView,hv:hvView,hvj:hvJobView,set:settingsView,dash:dashView,bills:billsView,settle:settleAdminView,exp:expAdminView,lists:listsView,today:todayView,day:dayView,sales:salesView};
   const banner=S.canWrite===false?h('div',{class:'card flat',style:'border-color:var(--warn)'},'तुम्हाला फक्त पाहता येईल. एंट्री सेव्ह करण्यासाठी ॲडमिनने तुम्हाला वापरण्याची परवानगी द्यावी लागेल.'):null;
   const roBan=RO()?h('div',{class:'card flat',id:'ro_ban',style:'border-color:var(--accent)'},'तुम्ही सब ॲडमिन आहात: सगळं पाहू शकता, व्यापार फाईल अपलोड करू शकता, बिलं डिलिव्हरीवाल्याला नेमू शकता आणि Excel डाउनलोड करू शकता. इतर कोणताही बदल करता येत नाही.'):null;
-  try{if(S.bills&&Object.keys(S.bills).length){setTimeout(autoCarry,1500);delNudge();admNudge()}}catch(_){}
+  try{if(S.bills&&Object.keys(S.bills).length){setTimeout(autoCarry,1500);delNudge();admNudge();if(window.__stkL)stkNagPop()}}catch(_){}
   app.replaceChildren(...[banner,roBan,syncBar(),verBanner(),V.tab==='today'||V.tab==='day'?bsBar():null,views[V.tab]()].filter(Boolean));
   try{bsPopCheck()}catch(_){}
   runCU();if(V.tab!==LASTTAB){LASTTAB=V.tab;app.classList.add('enter');clearTimeout(window.__enT);window.__enT=setTimeout(()=>app.classList.remove('enter'),700)}
@@ -2165,7 +2165,7 @@ function dashView(){
   return h('div',{style:'display:contents'},
     h('h2',null,'डॅशबोर्ड'),h('div',{class:'card flat'},rangePick('date')),
     pinBanner(),apprCard(R),taskDashCard(),h('button',{class:'btn',id:'mr_open',style:'align-self:flex-start',onclick:monthSheet},'📅 '+T('डिलिव्हरीवाल्यांचा महिन्याचा रिपोर्ट','Monthly delivery report')),shopGapCard(),hvDashCard(),
-    pendDashCard(),
+    stkNag(),pendDashCard(),
     admBillsCard(R),
     byDelCard(Object.values(S.bills).filter(b=>inR(b.deliveryDate,R)&&b.assignedTo),'adm'),
     h('div',{class:'hero '+(t.n&&(t.del+t.canN)/t.n<.4?'hl0':t.n&&(t.del+t.canN)/t.n<.8?'hm':'hg'),id:'hero'},
@@ -2820,7 +2820,7 @@ function stkCountCard(C){const d=today(),done=(S.stk||{})['c_'+d.replace(/-/g,''
 function stkVyCompare(){const C=stkCalc();if(!C)return;const st={x:null};
   openSheet('🔁 '+T('व्यापारच्या स्टॉकशी जुळवा','Match with Vyapar stock'),(b,f,draw)=>{
     b.append(h('div',{class:'small muted'},T('व्यापारमधून आत्ताचा Stock Summary Excel काढा आणि इथे टाका. व्यापार बिल बनवतानाच स्टॉक कमी करतो, म्हणून अजून गाडीत न गेलेल्या बिलांचा माल ॲप आपोआप हिशोबात घेतो.','Export the current Stock Summary from Vyapar and upload it. Vyapar reduces stock at billing, so the app accounts for billed-but-not-yet-sent goods.')),
-      h('button',{class:'btn',id:'skv_file',onclick:()=>stkReadXl(x=>{st.x=x;draw()})},'📂 '+(st.x?st.x.file:T('व्यापारचा Excel निवडा','Choose Vyapar Excel'))));
+      h('button',{class:'btn',id:'skv_file',onclick:()=>stkReadXl(x=>{st.x=x;wr('stk','_vy',{date:today(),at:Date.now(),by:ME.name});draw()})},'📂 '+(st.x?st.x.file:T('व्यापारचा Excel निवडा','Choose Vyapar Excel'))));
     if(!st.x)return;const vr=stkRowsOf(st.x),t=today(),nd={};
     Object.values(S.bills).forEach(bl=>{if(bl.deleted||(bl.date||'')<C.D0)return;if(bl.deliveryDate&&bl.deliveryDate<=t)return;(bl.items||[]).forEach(x=>{const k=stkCanon(x.name);nd[k]=r2((nd[k]||0)+num(x.qty))})});
     const V2={};vr.forEach(r=>{const k=stkCanon(r.n);V2[k]=r2((V2[k]||0)+r.q)});const A={};C.L.forEach(a=>A[a.k]=a);
@@ -2839,6 +2839,18 @@ function stkSummaryText(C){const t=today(),L=C.L,sumV=r2(L.reduce((a,x)=>a+Math.
 /* ===== 🛒 ऑर्डर यादी · 🐢 हळू माल · 🧾 स्कीम/क्लेम · 📊 मालक रिपोर्ट · 👤 डिलिव्हरी फरक ===== */
 const ymOf=d=>String(d||'').slice(0,7);
 const addMonth=(ym,n)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+/* ⚠ व्यापारमधून स्टॉक अपलोड करायची आठवण (ॲडमिन + सब ॲडमिन) */
+const VY_STEPS=()=>T('व्यापार उघडा → Reports → Stock Summary → वर Excel चिन्ह → डाउनलोड. मग इथे टाका.','Open Vyapar → Reports → Stock Summary → Excel icon at top → download. Then upload here.');
+function stkNagState(){if(!isAdm())return null;const op=(S.stk||{})._open,vy=(S.stk||{})._vy,t=today();
+  if(!op||!op.date)return'open';const last=vy&&vy.date?vy.date:op.date;return dayDiff(last,t)>=7?'match':null}
+function stkNag(){const k=stkNagState();if(!k)return '';
+  return h('div',{class:'card',id:'stk_nag',style:'border-left:6px solid '+(k==='open'?'var(--bad)':'#f59e0b')},
+    h('b',{style:'font-size:1.05rem'},k==='open'?'⚠ '+T('व्यापारमधून स्टॉक अपलोड करा','Upload stock from Vyapar'):'🔁 '+T('व्यापारचा स्टॉक Excel टाकून जुळवा (7 दिवस झाले)','Upload Vyapar stock Excel to match (7 days passed)')),
+    h('div',{class:'small muted',style:'margin:4px 0'},VY_STEPS()),
+    h('button',{class:'btn primary sm',id:'stk_nag_go',onclick:()=>{if(k==='open')stkOpenSheet();else stkVyCompare()}},'⬆ '+T('आत्ता टाका','Upload now')))}
+function stkNagPop(){if(stkNagState()!=='open')return;const key='stkn_'+today()+'_'+ME.id;try{if(localStorage.getItem(key))return;localStorage.setItem(key,'1')}catch(_){return}
+  openSheet('⚠ '+T('व्यापारमधून स्टॉक अपलोड करा','Upload stock from Vyapar'),(b,f)=>{b.append(h('p',null,T('स्टॉकचा हिशोब सुरू करायला व्यापारचा Stock Summary Excel एकदा टाका. सगळ्या गाड्या परत आल्यावर टाकलेला बरा.','To start stock tracking, upload Vyapar\'s Stock Summary Excel once — best when all vehicles are back.')),h('div',{class:'small'},VY_STEPS()));
+    f.append(h('button',{class:'btn',onclick:closeSheet},T('नंतर','Later')),h('button',{class:'btn primary',id:'stk_pop_go',onclick:()=>{closeSheet();setTimeout(stkOpenSheet,50)}},'⬆ '+T('आत्ता टाका','Upload now')))})}
 function stkOrderSheet(){const C=stkCalc();if(!C)return;const st={days:15};
   openSheet('🛒 '+T('कंपनीला ऑर्डर यादी','Order list for company'),(b,f,draw)=>{
     const L=C.L.filter(a=>a.avg>0&&a.cover<7).map(a=>({...a,sug:Math.max(0,Math.ceil(a.avg*st.days-a.qty))})).filter(a=>a.sug>0).sort((x,y)=>x.cover-y.cover);
@@ -2920,7 +2932,8 @@ function ownerSheet(){if(!isAdm())return;const st={k:'7',from:addDays(today(),-6
       dlXlsx('Owner report '+st.from+' to '+st.to+'.xlsx',[[T('सारांश','Summary'),[[T('विषय','Item'),T('रक्कम','Amount')],...(G?[[T('सुरुवातीचा स्टॉक','Opening stock'),G.open],[T('आला','In'),G.inV],[T('गेला','Out'),G.outV],[T('परत','Back'),G.backV],[T('शेवटचा स्टॉक','Closing stock'),G.close]]:[]),[T('बिलं','Bills'),gross],[T('रोख','Cash'),cash],[T('ऑनलाइन','Online'),online],[T('चेक','Cheque'),chq],[T('उधारी','Credit'),later],[T('बँकेत रोख','Cash banked'),depCash],[T('बँकेत चेक','Cheques banked'),depChq],[],[T('लक्ष द्या','Attention'),''],...red.map(x=>[x,''])]],[T('डिलिव्हरी फरक','Delivery differences'),dl]])}},'⬇ Excel'),
       h('a',{class:'btn primary',id:'ow_wa',href:'https://wa.me/?text='+encodeURIComponent(txt),target:'_blank',rel:'noopener'},'📤 WhatsApp'))})}
 
-function stkView(){const C=stkCalc();
+function stkView(){const C=stkCalc();if(C&&stkNagState()==='match')return h('div',{style:'display:contents'},stkNag(),stkView0(C));return stkView0(C)}
+function stkView0(C){
   if(!C)return h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('h2',null,'📦 '+T('स्टॉक','Stock')),h('div',{class:'card'},h('h3',null,T('सुरुवात करा','Get started')),
     h('p',{class:'small'},T('1) सगळ्या गाड्या परत आल्यावर व्यापारमधून Stock Summary Excel काढा. 2) इथे टाका. मग खरेदी, गाडीत गेलेला माल आणि परत आलेला माल यावरून स्टॉक आपोआप चालेल — रोज मोजायची गरज नाही.','1) When all vehicles are back, export Stock Summary Excel from Vyapar. 2) Upload here. Then stock runs automatically from purchases, goods sent out and returns — no daily counting.')),
     h('button',{class:'btn primary',id:'stk_open',onclick:stkOpenSheet},'⬆ '+T('सुरुवातीचा स्टॉक टाका','Upload opening stock'))));
