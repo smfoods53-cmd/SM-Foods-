@@ -890,7 +890,7 @@ function navBadge(k){let n=0;
 function runCU(){document.querySelectorAll('.cu[data-to]').forEach((el,i)=>{const to=el.dataset.to;if(!/^\d+$/.test(to))return;const key='cu|'+V.tab+'|'+i+'|'+to;if(CHSEEN.has(key))return;CHSEEN.add(key);const n=+to;if(n<2)return;const t0=performance.now();const f=t=>{const p=Math.min(1,(t-t0)/700);el.textContent=String(Math.round(n*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(f)};el.textContent='0';requestAnimationFrame(f)})}
 function tabsFor(){const all=tabsRole(ME.role,true),hide=new Set(isMain()?[]:(upOf(ME.id).hide||[]));const t=all.filter(x=>!hide.has(x[0]));return t.length?t:all.slice(0,1)}
 function tabsRole(role,live){
-  if(role==='main'||role==='sub')return[['dash',T('डॅशबोर्ड','Dashboard')],['task','Tasks'],['bills',T('बिलं','Bills')],['rchk',T('माल तपासणी','Goods check')],['stk',T('स्टॉक','Stock')],['gcount',T('स्टॉक मोजणी','Stock count')],['gexp',T('एक्सपायरी माल','Expiry goods')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
+  if(role==='main'||role==='sub')return[['dash',T('डॅशबोर्ड','Dashboard')],['stk',T('स्टॉक','Stock')],['gcount',T('स्टॉक मोजणी','Stock count')],['gexp',T('एक्सपायरी माल','Expiry goods')],['task','Tasks'],['bills',T('बिलं','Bills')],['rchk',T('माल तपासणी','Goods check')],['sett',T('सेटल','Settle')],['coll',T('वसुली','Collection')],['hv',T('हस्तांतरण','Handover')],['settle',T('हिशोब','Hisaab')],['exp',T('एक्सपायरी','Expiry')],['vchk',T('तपासणी','Check')],['lists',T('याद्या','Lists')],['set','⚙️ '+T('सेटिंग्ज','Settings')]];
   if(role==='delivery')return[['today','आजची बिलं'],['task',T('माझे Tasks','My tasks')],['hvj',T('बिल स्वीकृती','Accept bills')],['day','दिवसाचा हिशोब'],...(!live||myWork().length?[['collj',T('वसुली','Collection')]]:[]),['gcount',T('स्टॉक मोजणी','Stock count')],['gexp',T('एक्सपायरी माल','Expiry goods')]];
   if(role==='sales')return[['sales','एक्सपायरी नोंद'],['task',T('माझे Tasks','My tasks')],['gcount',T('स्टॉक मोजणी','Stock count')],['gexp',T('एक्सपायरी माल','Expiry goods')]];
   return[['dash','डॅशबोर्ड'],['task',T('माझे Tasks','My tasks')]];
@@ -2165,7 +2165,7 @@ function dashView(){
   return h('div',{style:'display:contents'},
     h('h2',null,'डॅशबोर्ड'),h('div',{class:'card flat'},rangePick('date')),
     pinBanner(),apprCard(R),taskDashCard(),h('button',{class:'btn',id:'mr_open',style:'align-self:flex-start',onclick:monthSheet},'📅 '+T('डिलिव्हरीवाल्यांचा महिन्याचा रिपोर्ट','Monthly delivery report')),shopGapCard(),hvDashCard(),
-    gcBanner(),stkNag(),pendDashCard(),
+    gcBanner(),stkNag(),stkDashCard(),pendDashCard(),
     admBillsCard(R),
     byDelCard(Object.values(S.bills).filter(b=>inR(b.deliveryDate,R)&&b.assignedTo),'adm'),
     h('div',{class:'hero '+(t.n&&(t.del+t.canN)/t.n<.4?'hl0':t.n&&(t.del+t.canN)/t.n<.8?'hm':'hg'),id:'hero'},
@@ -2949,6 +2949,37 @@ function dnPrint(dn){const old=document.getElementById('hvPrint');old&&old.remov
 const dnSafe=x=>String(x).replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim();
 function dnExcel(dn){dlXlsx(dnSafe('Debit Note '+dn.no+' '+dn.co)+'.xlsx',[['Debit Note',[['DN No',dn.no,'Date',fmtD(dn.date),'To',dn.co],[],['#','SKU','HSN','Batch','Mfg date','Expiry date','Qty (PCS)','MRP','Rate','Amount'],...dn.rows.map((r,i)=>[i+1,r.n,r.hsn||'',r.bt||'',r.mfg?fmtD(r.mfg):'',r.ex?fmtD(r.ex):'',r.q,r.mrp||'',r.rt,r.amt]),[],['','','','','','','','','Total',r2(dn.rows.reduce((a,r)=>a+num(r.amt),0))]]]])}
 /* ⏰ लवकर एक्सपायर होणारा माल (मंजूर स्टॉक मोजणीत Expiry date टाकलेली असेल तर) */
+function nearExpList(days){const t=today(),lim=addDays(t,days),latest={};
+  GCS().filter(x=>x.kind!=='exp'&&x.status==='matched').sort((a,b)=>(a.apprAt||0)-(b.apprAt||0)).forEach(x=>(x.lines||[]).forEach(l=>{if(l.ex)latest[l.sk+'|'+(l.bt||'')+'|'+x.gd]={...l,gd:x.gd}}));
+  return Object.values(latest).filter(l=>l.ex<=lim)}
+/* 📦 Admin Dashboard वरचं स्टॉक कार्ड (फक्त मुख्य ॲडमिन) */
+function stkDashCard(){if(!isMain())return '';let C=null;try{C=stkCalc()}catch(_){}
+  const go=()=>{V.tab='stk';schedule();try{scrollTo(0,0)}catch(_){}};
+  const b=(id,txt,fn,cls)=>h('button',{class:'btn sm'+(cls?' '+cls:''),id,onclick:fn},txt);
+  if(!C)return h('div',{class:'card',id:'dash_stk',style:'border-left:5px solid var(--accent)'},h('h3',null,'📦 '+T('स्टॉक','Stock')),
+    h('p',{class:'small'},T('अजून सुरुवातीचा स्टॉक टाकलेला नाही. व्यापारची Stock Summary Excel टाका.','Opening stock not uploaded yet. Upload the Vyapar Stock Summary Excel.')),
+    h('div',{class:'row',style:'gap:6px;flex-wrap:wrap'},b('ds_open','⬆ '+T('सुरुवातीचा स्टॉक टाका','Upload opening stock'),stkOpenSheet,'primary'),b('ds_skm','📋 '+T('SKU यादी','SKU list'),skuMasterSheet),b('ds_go','📦 '+T('स्टॉक टॅब उघडा','Open Stock tab'),go)));
+  const L=C.L,val=r2(L.reduce((a,x)=>a+Math.max(0,x.val),0)),out=r2(L.reduce((a,x)=>a+x.tval,0)),low=L.filter(a=>a.avg>0&&a.cover<7).length,neg=L.filter(a=>a.qty<0).length,gp=gcPending().length,ep=exPending().length;let nx=0;try{nx=nearExpList(30).length}catch(_){}
+  const tile=(id,l,v,c,fn)=>h('div',{class:'card flat',id,style:'flex:1;min-width:105px;text-align:center;padding:8px'+(fn?';cursor:pointer':''),onclick:fn||null},h('div',{class:'small muted'},l),h('b',{style:'font-size:1.1rem;color:'+(c||'inherit')},v));
+  return h('div',{class:'card',id:'dash_stk',style:'border-left:5px solid var(--accent)'},
+    h('div',{class:'row sb'},h('h3',null,'📦 '+T('स्टॉक','Stock')),b('ds_go','📦 '+T('स्टॉक टॅब उघडा','Open Stock tab'),go,'primary')),
+    h('div',{class:'row',style:'flex-wrap:wrap;gap:8px;margin:6px 0'},
+      tile('dst_val',T('गोडाऊन स्टॉक','Godown stock'),inr(val)),
+      tile('dst_out',T('गाडीत / बाहेर','Out in vehicles'),inr(out)),
+      tile('dst_low','🛒 '+T('7 दिवसांत संपणारा','Runs out in 7 days'),low+' SKU',low?'#b45309':'',()=>{V.tab='stk';V.stkf='low';schedule()}),
+      neg?tile('dst_neg',T('उणे स्टॉक (तपासा)','Negative (check)'),neg+' SKU','var(--bad)',()=>{V.tab='stk';V.stkf='neg';schedule()}):'',
+      tile('dst_gc','🔢 '+T('मोजणी मंजुरी बाकी','Counts to approve'),String(gp),gp?'var(--bad)':'',gp?gcReviewSheet:null),
+      tile('dst_ex','⌛ '+T('एक्सपायरी मंजुरी बाकी','Expiry to approve'),String(ep),ep?'var(--bad)':'',ep?exReviewSheet:null),
+      tile('dst_nx','⏰ '+T('30 दिवसांत एक्सपायर','Expiring in 30 days'),nx+T(' नोंदी',' items'),nx?'#b45309':'',nearExpSheet)),
+    h('div',{class:'row',style:'gap:6px;flex-wrap:wrap'},
+      b('ds_buy','⬆ '+T('खरेदी Excel','Purchase Excel'),()=>stkPurchSheet()),
+      b('ds_vy','🔁 '+T('व्यापारशी जुळवा','Match with Vyapar'),stkVyCompare),
+      b('ds_gcr','🔢 '+T('मोजणी मंजुरी','Count approval')+(gp?' ('+gp+')':''),gcReviewSheet,gp?'bad':''),
+      b('ds_exr','⌛ '+T('एक्सपायरी मंजुरी','Expiry approval')+(ep?' ('+ep+')':''),exReviewSheet,ep?'bad':''),
+      b('ds_dn','🧾 Debit Note',dnSheet),
+      b('ds_nx','⏰ '+T('लवकर एक्सपायर होणारा','Expiring soon'),nearExpSheet),
+      b('ds_skm','📋 '+T('SKU यादी','SKU list'),skuMasterSheet),
+      b('ds_xl','⬇ '+T('स्टॉक Excel','Stock Excel'),()=>stkExcel(C))))}
 function nearExpSheet(){if(!isAdm())return;const st={d:30};openSheet('⏰ '+T('लवकर एक्सपायर होणारा माल','Expiring soon'),(b,f,draw)=>{const t=today(),lim=addDays(t,st.d);
   const latest={};GCS().filter(x=>x.kind!=='exp'&&x.status==='matched').sort((a,b)=>(a.apprAt||0)-(b.apprAt||0)).forEach(x=>(x.lines||[]).forEach(l=>{if(l.ex)latest[l.sk+'|'+(l.bt||'')+'|'+x.gd]={...l,gd:x.gd,cd:x.date}}));
   const L=Object.values(latest).filter(l=>l.ex<=lim).sort((a,b)=>a.ex.localeCompare(b.ex));
