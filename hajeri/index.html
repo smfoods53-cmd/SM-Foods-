@@ -404,8 +404,8 @@ const S={lock:{},emi:{},msg:{},msgr:{},led:{},emps:{},sal:{},adj:{},dec:{},dec2:
 let db=null,user=null,dlApi=null,assetsApi=null,UID=null,ADMIN=false,adminOK=true,booted=false,XL=null;
 const V={tab:null,month:ymOf(today()),date:today()};
 const subbed=new Set();
-function sub(key,q,fn){if(subbed.has(key))return;subbed.add(key);
-  q.onSnapshot(s=>{fn(s);S.ready[key]=true;schedule()},e=>{S.err=true;schedule()})}
+function sub(key,q,fn,quiet){if(subbed.has(key))return;subbed.add(key);
+  q.onSnapshot(s=>{fn(s);S.ready[key]=true;schedule()},e=>{if(!quiet)S.err=true;schedule()})}
 function setupSubs(){
   sub('msg',db.collection('msg'),s=>{S.msg={};s.docs.forEach(d=>{const x=d.data();if(x)S.msg[d.id]=x})});
   subsList().forEach(sa=>sub('dec2_'+sa,db.collection('dec2/'+sa+'/r'),s=>{S.dec2[sa]={};s.docs.forEach(d=>S.dec2[sa][d.id]=d.data())}));
@@ -546,7 +546,7 @@ function render(){
     if(!adminOK){$('#navBox').replaceChildren();app.replaceChildren(pinGate());return}
     tabs=[['today',T('आज','Today'),'🏠'],['emps',T('कर्मचारी','Staff'),'👥'],['reqs',T('विनंत्या','Requests'),'📩',pendingCount()||''],['led',T('खरेदी-दंड','Deduct'),'🧾'],['msg',T('टास्क','Tasks'),'📨'],['report',T('रिपोर्ट','Report'),'📊'],['set',T('सेटिंग','Settings'),'⚙️']];
     if(!tabs.some(t=>t[0]===V.tab))V.tab='today';
-    view={today:adminToday,emps:adminEmps,reqs:adminReqs,led:adminLed,msg:msgAdmin,report:adminReport,set:adminSet}[V.tab]();syncBal();
+    view={today:adminToday,emps:withEnd(adminEmps,advTeamCard),reqs:adminReqs,led:adminLed,msg:msgAdmin,report:adminReport,set:adminSet}[V.tab]();syncBal();
   }else{
     const me=S.emps[UID];
     if(!me){$('#navBox').replaceChildren();$('#meBox').replaceChildren();app.replaceChildren(registerView());return}
@@ -554,7 +554,7 @@ function render(){
     tabs=[['today',T('आज','Today'),'🏠'],['month',T('माझा महिना','My month'),'📅'],['leave',T('सुट्टी','Leave'),'🏖'],['adv',T('उचल','Advance'),'💸'],['led',T('खरेदी-दंड','Deduct'),'🧾'],['inbox',T('मेसेज','Inbox'),'📨',unreadMsgs().length||'']];
     if(isSub())tabs.push(['appr',T('मंजुरी','Approvals'),'✅'],['team',T('टीम','Team'),'🏢'],['sled',T('दंड','Penalty'),'⚖️'],['msg',T('टास्क','Tasks'),'✉️']);
     if(!tabs.some(t=>t[0]===V.tab))V.tab='today';
-    view={today:empToday,month:empMonth,leave:empLeave,adv:empAdv,led:empLed,inbox:empInbox,appr:subApprovals,team:subTeam,sled:subLed,msg:msgAdmin}[V.tab]();
+    view={today:empToday,month:empMonth,leave:empLeave,adv:empAdv,led:empLed,inbox:empInbox,appr:subApprovals,team:withEnd(subTeam,advTeamCard),sled:subLed,msg:msgAdmin}[V.tab]();
   }
   $('#navBox').replaceChildren(h('nav',{class:'nav'},tabs.map(t=>h('button',{class:'tab','aria-current':String(V.tab===t[0]),onclick:()=>{if(V.tab!==t[0]){V.anim=true;V.tab=t[0];window.scrollTo(0,0);schedule()}}},h('span',{class:'ti'},t[2]),h('span',{class:'tl'},t[1]),t[3]?h('span',{class:'badge'},t[3]):''))));
   app.replaceChildren(view);
@@ -635,7 +635,7 @@ function calendar(uid,ym){const first=dowOf(ym+'-01'),cells=[];
 function empMonth(){const ym=V.month;
   return h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('div',{class:'row sb'},h('h2',null,T('माझा महिना','My month')),monthPick()),summaryCards(UID,ym),
     h('div',{class:'card'},calendar(UID,ym),h('div',{class:'small muted',style:'margin-top:8px'},'P = '+T('हजर','Present')+' · H = '+T('अर्धा','Half')+' · A = '+T('आपोआप रजा','Auto leave')+' · L = '+T('पगारी रजा','Paid leave')+' · S = '+T('साप्ताहिक सुट्टी','Weekly off'))),
-    minusNote(),advCard(UID,ym),dedCard(UID,ym))}
+    minusNote(),advCard(UID,ym),dedCard(UID,ym),totDedCard(UID,ym))}
 function advCard(uid,ym){const l=advList(uid,ym);if(!l.length)return '';
   return h('div',{class:'card'},h('h3',null,T('या महिन्याची उचल','Advance this month')),h('table',null,h('tbody',null,l.map(a=>h('tr',null,h('td',null,fmtD(a.dec.at.slice(0,10))),h('td',null,(a.dec.receipt||'')+(a.inst?' · '+T('हप्ता ','Inst. ')+a.inst+' ('+T('एकूण ','of ')+inr(a.full)+')':'')),h('td',{class:'r'},inr(a.amount)))),h('tr',null,h('td',null,h('b',null,T('एकूण','Total'))),h('td'),h('td',{class:'r'},h('b',null,inr(advTotal(uid,ym))))))))}
 const decPill=(dc,kind)=>!dc?h('span',{class:'pill warn'},T('प्रतीक्षेत','Pending')):dc.status==='rejected'?h('span',{class:'pill bad'},T('नाकारली','Rejected')):h('span',{class:'pill good'},kind==='leave'?(dc.paid?T('मंजूर (पगारी)','Approved (paid)'):T('मंजूर (बिनपगारी)','Approved (unpaid)')):T('मंजूर','Approved'));
@@ -660,7 +660,7 @@ function empLeave(){const st={from:today(),to:today(),reason:''};
 function empAdv(){const st={amount:'',reason:'',photo:null,blob:null};
   const list=Object.entries(S.adv[UID]||{}).map(([id,r])=>({id,...r})).sort((a,b)=>b.at.localeCompare(a.at));
   const ym=ymOf(today()),s=stats(UID,ym,today());
-  return h('div',{style:'display:flex;flex-direction:column;gap:12px'},minusNote(),
+  return h('div',{style:'display:flex;flex-direction:column;gap:12px'},minusNote(),advSumCard(UID),
     h('div',{class:'card'},h('h3',null,T('उचल मागा','Request advance')),
       h('p',{class:'small muted'},T('आतापर्यंत ','So far ')+s.paid+T(' पगारी दिवस झाले आहेत. विनंती ॲडमिनकडे जाईल, ते कमाई पाहून मंजूर करतील. कमाईपेक्षा जास्त उचल असेल तर शिल्लक उणे दिसेल.',' paid days so far. The request goes to the admins, who check your earnings before approving. If the advance is more than earned, the balance shows as minus.')),
       h('div',{class:'fields'},h('label',{class:'f'},T('रक्कम ₹','Amount ₹'),h('input',{id:'ad_a',type:'number',inputmode:'numeric',oninput:e=>st.amount=e.target.value})),h('label',{class:'f'},T('कारण','Reason'),h('input',{id:'ad_r',oninput:e=>st.reason=e.target.value}))),h('div',{style:'margin-top:10px'},photoPick(st)),
@@ -718,6 +718,29 @@ function adminLed(){const ym=V.month,L=empList();
     ...ledCards(uid,ym),
     h('div',{class:'card'},h('h3',null,T('सर्वांचा सारांश','All employees')),h('div',{class:'tw'},h('table',null,h('thead',null,h('tr',null,h('th',null,T('नाव','Name')),h('th',{class:'r'},T('खरेदी','Purchases')),h('th',{class:'r'},T('दंड','Penalty')),h('th',{class:'r'},T('एकूण कपात','Total')))),
       h('tbody',null,L.map(e=>h('tr',null,h('td',null,e.name),h('td',{class:'r'},inr(ledTotal(e.id,ym,'pur'))),h('td',{class:'r'},inr(ledTotal(e.id,ym,'pen'))),h('td',{class:'r'},h('b',null,inr(ledTotal(e.id,ym)))))))))))}
+
+/* 💸 उचल शिल्लक: एकूण घेतली / कापली / या महिन्यात / बाकी (हिशोब बदलत नाही, फक्त दाखवतो) */
+function advSum(uid){const cm=ymOf(today());let tot=0,done=0,now=0,left=0;const rows=advAll(uid).map(a=>{const sc=advSched(uid,a),am=num(a.amount),d=Object.keys(sc).filter(k=>k<cm).reduce((x,k)=>x+num(sc[k]),0),n=num(sc[cm]),l=Math.max(0,r2(am-d-n)),nx=Object.keys(sc).filter(k=>k>cm&&num(sc[k])>0).sort()[0];
+  tot+=am;done+=d;now+=n;left+=l;return{a,am,done:r2(d),now:r2(n),left:l,next:nx?[nx,num(sc[nx])]:null,ks:Object.keys(sc).filter(k=>num(sc[k])>0).length}});
+  const pend=Object.keys((S.adv[uid]||{})).filter(id=>!reqDec(uid,id)).length;
+  return{rows:rows.reverse(),tot:r2(tot),done:r2(done),now:r2(now),left:r2(left),pend}}
+function advSumCard(uid){const x=advSum(uid);if(!x.rows.length&&!x.pend)return '';const tr=(l,v,b,c)=>h('tr',null,h('td',null,b?h('b',null,l):l),h('td',{class:'r',style:c?'color:'+c+';font-weight:800':''},b?h('b',null,v):v));
+  return h('div',{class:'card',id:'adv_sum',style:'border-left:5px solid var(--brand,#2563eb)'},h('h3',null,'💸 '+T('माझा उचल हिशोब','My advance account')),
+    h('table',null,h('tbody',null,tr(T('एकूण मंजूर उचल','Total approved advance'),inr(x.tot)),tr(T('पगारातून कापली (मागचे महिने)','Deducted from pay (past months)'),inr(x.done)),tr(T('या महिन्याच्या पगारातून कापली जाणार','To be deducted from this month\'s pay'),inr(x.now)),
+      tr(T('पुढे कापायची बाकी','Still to be deducted later'),inr(x.left),true,x.left>0?'#c92a2a':'var(--good,#16a34a)'),x.pend?tr(T('मंजुरीच्या प्रतीक्षेत','Waiting for approval'),x.pend+T(' विनंती',' request(s)')):'')),
+    x.rows.length?h('details',{id:'adv_sum_d'},h('summary',{class:'small'},T('प्रत्येक उचल','Each advance')),h('div',{class:'tw'},h('table',null,h('thead',null,h('tr',null,[T('तारीख','Date'),T('रक्कम','Amount'),T('कापली','Deducted'),T('या महिन्यात','This month'),T('बाकी','Left')].map(t=>h('th',null,t)))),
+      h('tbody',null,x.rows.map(r=>h('tr',null,h('td',null,fmtD(r.a.dec.at.slice(0,10))+(r.ks>1?' · '+r.ks+T(' हप्ते',' inst.'):'')),h('td',{class:'r'},inr(r.am)),h('td',{class:'r'},inr(r.done)),h('td',{class:'r'},inr(r.now)),h('td',{class:'r',style:r.left>0?'color:#c92a2a;font-weight:700':''},inr(r.left),r.next?h('div',{class:'small muted'},monthName(r.next[0])+' '+inr(r.next[1])):''))))))):'',
+    h('div',{class:'small muted'},T('मंजूर उचल ठरलेल्या महिन्याच्या पगारातून आपोआप कापली जाते.','Approved advance is deducted automatically from the pay of the set month.')))}
+function totDedCard(uid,ym){const a=advList0(uid,ym).reduce((x,r)=>x+num(r.amount),0),p=ledTotal(uid,ym,'pur'),q=ledTotal(uid,ym,'pen');if(!a&&!p&&!q)return '';
+  return h('div',{class:'card',id:'tot_ded'},h('b',null,'➖ '+T('या महिन्याच्या पगारातून एकूण कपात: ','Total deducted from this month\'s pay: ')+inr(r2(a+p+q))),h('div',{class:'small muted'},T('उचल ','Advance ')+inr(a)+' + '+lkL('pur')+' '+inr(p)+' + '+lkL('pen')+' '+inr(q)))}
+function advTeamCard(){const L=empList().map(e=>({e,x:advSum(e.id)})).filter(r=>r.x.rows.length||r.x.pend);
+  const T0=L.reduce((s,r)=>({tot:s.tot+r.x.tot,done:s.done+r.x.done,now:s.now+r.x.now,left:s.left+r.x.left}),{tot:0,done:0,now:0,left:0});
+  return h('div',{class:'card',id:'adv_team'},h('div',{class:'row sb'},h('h3',null,'💸 '+T('उचल शिल्लक (सगळे)','Advance balance (all)')),L.length?h('button',{class:'btn sm',id:'adv_team_xl',onclick:()=>dlXlsx('Advance balance '+today()+'.xlsx',[[T('उचल शिल्लक','Advance balance'),[[T('नाव','Name'),T('एकूण उचल','Total advance'),T('कापली','Deducted'),T('या महिन्यात','This month'),T('बाकी','Left'),T('प्रतीक्षेत','Pending')],...L.map(r=>[r.e.name,r.x.tot,r.x.done,r.x.now,r.x.left,r.x.pend])]]])},'⬇ Excel'):''),
+    L.length?h('div',{class:'tw'},h('table',null,h('thead',null,h('tr',null,[T('नाव','Name'),T('एकूण','Total'),T('कापली','Deducted'),T('या महिन्यात','This month'),T('बाकी','Left')].map(t=>h('th',null,t)))),
+      h('tbody',null,L.map(r=>h('tr',null,h('td',null,r.e.name+(r.x.pend?' ⏳'+r.x.pend:'')),h('td',{class:'r'},inr(r.x.tot)),h('td',{class:'r'},inr(r.x.done)),h('td',{class:'r'},inr(r.x.now)),h('td',{class:'r',style:r.x.left>0?'color:#c92a2a;font-weight:700':''},inr(r.x.left)))),
+        h('tr',null,h('td',null,h('b',null,T('एकूण','Total'))),h('td',{class:'r'},h('b',null,inr(r2(T0.tot)))),h('td',{class:'r'},h('b',null,inr(r2(T0.done)))),h('td',{class:'r'},h('b',null,inr(r2(T0.now)))),h('td',{class:'r'},h('b',null,inr(r2(T0.left)))))))):h('div',{class:'empty'},T('कोणाचीही उचल नाही','No advances')),
+    h('div',{class:'small muted'},T('⏳ = मंजुरीच्या प्रतीक्षेत असलेल्या विनंत्या. पगाराची रक्कम इथे दिसत नाही.','⏳ = requests waiting for approval. Salary is not shown here.')))}
+const withEnd=(fn,cf)=>()=>{const e=fn(),c=cf();if(c&&e&&e.append)e.append(c);return e};
 function dedCard(uid,ym){const p=ledTotal(uid,ym,'pur'),q=ledTotal(uid,ym,'pen');if(!p&&!q)return '';
   return h('div',{class:'card'},h('h3',null,T('या महिन्याची कपात','Deductions this month')),h('table',null,h('tbody',null,h('tr',null,h('td',null,lkL('pur')),h('td',{class:'r'},inr(p))),h('tr',null,h('td',null,lkL('pen')),h('td',{class:'r'},inr(q))),h('tr',null,h('td',null,h('b',null,T('एकूण','Total'))),h('td',{class:'r'},h('b',null,inr(p+q)))))),h('div',{class:'small muted'},T('ही रक्कम पगाराच्या दिवशी पगारातून कापली जाईल.','Deducted from salary on pay day.')))}
 
@@ -1707,6 +1730,7 @@ function popCheck(){if(ADMIN||document.getElementById('msgPop')||!S.ready.base||
   document.body.append(ov)}
 /* सब ॲडमिनसाठी सगळ्यांचा डेटा (पगार/उचल सोडून) */
 function subWatch(uid){if(uid===UID)return;
+  sub('adv_'+uid,db.collection('adv/'+uid+'/r'),s=>{S.adv[uid]={};s.docs.forEach(d=>S.adv[uid][d.id]=d.data())},true);
   sub('att_'+uid,db.collection('att/'+uid+'/m'),s=>{S.att[uid]={};s.docs.forEach(d=>S.att[uid][d.id]=d.data())});
   sub('leave_'+uid,db.collection('leave/'+uid+'/r'),s=>{S.leave[uid]={};s.docs.forEach(d=>S.leave[uid][d.id]=d.data())});
   sub('led_'+uid,db.collection('led/'+uid+'/r'),s=>{S.led[uid]={};s.docs.forEach(d=>S.led[uid][d.id]=d.data())});
