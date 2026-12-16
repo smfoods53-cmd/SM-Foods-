@@ -544,17 +544,17 @@ function render(){
   if(ADMIN){
     $('#meBox').replaceChildren(T('ॲडमिन','Admin'));
     if(!adminOK){$('#navBox').replaceChildren();app.replaceChildren(pinGate());return}
-    tabs=[['today',T('आज','Today'),'🏠'],['emps',T('कर्मचारी','Staff'),'👥'],['reqs',T('विनंत्या','Requests'),'📩',pendingCount()||''],['led',T('खरेदी-दंड','Deduct'),'🧾'],['msg',T('टास्क','Tasks'),'📨'],['report',T('रिपोर्ट','Report'),'📊'],['set',T('सेटिंग','Settings'),'⚙️']];
+    tabs=[['today',T('आज','Today'),'🏠'],['emps',T('कर्मचारी','Staff'),'👥'],['reqs',T('विनंत्या','Requests'),'📩',pendingCount()||''],['led',T('खरेदी-दंड','Deduct'),'🧾'],['msg',T('टास्क','Tasks'),'📨'],['report',T('रिपोर्ट','Report'),'📊'],['set',T('सेटिंग','Settings'),'⚙️'],['help',T('मदत','Help'),'📚']];
     if(!tabs.some(t=>t[0]===V.tab))V.tab='today';
-    view={today:adminToday,emps:withEnd(adminEmps,advTeamCard),reqs:adminReqs,led:adminLed,msg:msgAdmin,report:adminReport,set:adminSet}[V.tab]();syncBal();
+    view={today:adminToday,emps:withEnd(adminEmps,advTeamCard),reqs:adminReqs,led:adminLed,msg:msgAdmin,report:adminReport,set:adminSet,help:helpView}[V.tab]();syncBal();
   }else{
     const me=S.emps[UID];
     if(!me){$('#navBox').replaceChildren();$('#meBox').replaceChildren();app.replaceChildren(registerView());return}
     $('#meBox').replaceChildren(me.name+' · '+empCode(UID));
-    tabs=[['today',T('आज','Today'),'🏠'],['month',T('माझा महिना','My month'),'📅'],['leave',T('सुट्टी','Leave'),'🏖'],['adv',T('उचल','Advance'),'💸'],['led',T('खरेदी-दंड','Deduct'),'🧾'],['inbox',T('मेसेज','Inbox'),'📨',unreadMsgs().length||'']];
+    tabs=[['today',T('आज','Today'),'🏠'],['month',T('माझा महिना','My month'),'📅'],['leave',T('सुट्टी','Leave'),'🏖'],['adv',T('उचल','Advance'),'💸'],['led',T('खरेदी-दंड','Deduct'),'🧾'],['inbox',T('मेसेज','Inbox'),'📨',unreadMsgs().length||''],['help',T('मदत','Help'),'📚']];
     if(isSub())tabs.push(['appr',T('मंजुरी','Approvals'),'✅'],['team',T('टीम','Team'),'🏢'],['sled',T('दंड','Penalty'),'⚖️'],['msg',T('टास्क','Tasks'),'✉️']);
     if(!tabs.some(t=>t[0]===V.tab))V.tab='today';
-    view={today:empToday,month:empMonth,leave:empLeave,adv:empAdv,led:empLed,inbox:empInbox,appr:subApprovals,team:withEnd(subTeam,advTeamCard),sled:subLed,msg:msgAdmin}[V.tab]();
+    view={today:empToday,month:empMonth,leave:empLeave,adv:empAdv,led:empLed,inbox:empInbox,appr:subApprovals,team:withEnd(subTeam,advTeamCard),sled:subLed,msg:msgAdmin,help:helpView}[V.tab]();
   }
   $('#navBox').replaceChildren(h('nav',{class:'nav'},tabs.map(t=>h('button',{class:'tab','aria-current':String(V.tab===t[0]),onclick:()=>{if(V.tab!==t[0]){V.anim=true;V.tab=t[0];window.scrollTo(0,0);schedule()}}},h('span',{class:'ti'},t[2]),h('span',{class:'tl'},t[1]),t[3]?h('span',{class:'badge'},t[3]):''))));
   app.replaceChildren(view);
@@ -740,6 +740,37 @@ function advTeamCard(){const L=empList().map(e=>({e,x:advSum(e.id)})).filter(r=>
       h('tbody',null,L.map(r=>h('tr',null,h('td',null,r.e.name+(r.x.pend?' ⏳'+r.x.pend:'')),h('td',{class:'r'},inr(r.x.tot)),h('td',{class:'r'},inr(r.x.done)),h('td',{class:'r'},inr(r.x.now)),h('td',{class:'r',style:r.x.left>0?'color:#c92a2a;font-weight:700':''},inr(r.x.left)))),
         h('tr',null,h('td',null,h('b',null,T('एकूण','Total'))),h('td',{class:'r'},h('b',null,inr(r2(T0.tot)))),h('td',{class:'r'},h('b',null,inr(r2(T0.done)))),h('td',{class:'r'},h('b',null,inr(r2(T0.now)))),h('td',{class:'r'},h('b',null,inr(r2(T0.left)))))))):h('div',{class:'empty'},T('कोणाचीही उचल नाही','No advances')),
     h('div',{class:'small muted'},T('⏳ = मंजुरीच्या प्रतीक्षेत असलेल्या विनंत्या. पगाराची रक्कम इथे दिसत नाही.','⏳ = requests waiting for approval. Salary is not shown here.')))}
+/*HELPMOD*/
+/* 📚 मदत / ट्रेनिंग — ॲपमध्येच (3 भाषा: व्हिडिओ, फोटो, मजकूर, आवाज) */
+const HJ_HV='20261216a';const hlN=x=>String(x||'').toLowerCase().replace(/\s+/g,' ').trim();const HLP={st:'',vs:{}};
+const hlLg=()=>{try{return localStorage.getItem('hj_hlg')||(LANG==='en'?'en':'mr')}catch(_){return 'mr'}};
+const hlT=(o,lg)=>o?(o[lg]||o.mr||o.en||''):'';
+function hlLoad(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src+'?v='+HJ_HV;s.onload=ok;s.onerror=no;document.head.append(s)})}
+function hlEnsure(){if(window.HJ_HELP||HLP.st)return;HLP.st='load';hlLoad('hj-help.js').then(()=>{HLP.st='ok';schedule()},()=>{HLP.st='err';schedule()})}
+function hlVid(lg){if(HLP.vs[lg])return;HLP.vs[lg]=1;hlLoad('hj-vid-'+lg+'.js').then(schedule,()=>{HLP.vs[lg]=0})}
+const hlRoles=()=>ADMIN?['adm','sub','emp']:isSub()?['sub','emp']:['emp'];
+const HL_RN={adm:['ॲडमिन','Admin','एडमिन'],sub:['सब ॲडमिन','Sub admin','सब एडमिन'],emp:['कर्मचारी','Employee','कर्मचारी']};
+function helpView(){hlEnsure();const lg=hlLg(),H=window.HJ_HELP,ix={mr:0,en:1,hi:2}[lg];
+  const top=h('div',{class:'card'},h('h2',null,'📚 '+['मदत / ट्रेनिंग','Help / Training','मदद / ट्रेनिंग'][ix]),
+    h('div',{class:'chips',id:'hl_lang'},[['mr','मराठी'],['en','English'],['hi','हिंदी']].map(([k,l])=>h('button',{class:'chip opt',id:'hll_'+k,'aria-pressed':String(lg===k),onclick:()=>{try{localStorage.setItem('hj_hlg',k)}catch(_){}schedule()}},l))),
+    h('input',{id:'hl_q',placeholder:'🔍 '+['शोधा','Search','खोजें'][ix],value:V.hlq||'',style:'width:100%;margin-top:8px',oninput:e=>{V.hlq=e.target.value;clearTimeout(V.hlqT);V.hlqT=setTimeout(()=>{schedule();setTimeout(()=>{const x=document.getElementById('hl_q');if(x){x.focus();x.selectionStart=x.selectionEnd=x.value.length}},30)},250)}}),
+    h('div',{class:'row',style:'gap:6px;margin-top:8px;flex-wrap:wrap'},h('a',{class:'btn sm',id:'hl_pdf',href:'hj-manual-'+lg+'.pdf?v='+HJ_HV,target:'_blank',rel:'noopener'},'⬇ '+['पुस्तिका (PDF)','Manual (PDF)','पुस्तिका (PDF)'][ix]),h('a',{class:'btn sm',id:'hl_html',href:'hj-manual-'+lg+'.html?v='+HJ_HV,target:'_blank',rel:'noopener'},'📖 '+['पुस्तिका (व्हिडिओसह)','Manual (with videos)','पुस्तिका (वीडियो सहित)'][ix])));
+  if(!H)return h('div',{style:'display:flex;flex-direction:column;gap:12px'},top,h('div',{class:'empty'},HLP.st==='err'?['मदत लोड झाली नाही. नेट तपासा.','Help did not load. Check internet.','मदद लोड नहीं हुई। नेट जांचें।'][ix]:['लोड होत आहे…','Loading…','लोड हो रहा है…'][ix]));
+  const q=hlN(V.hlq||''),R=hlRoles(),L=H.lessons.filter(l=>R.includes(l.role)&&(!q||hlN(['mr','en','hi'].flatMap(g=>[hlT(l.title,g),hlT(l.desc,g),...l.steps.map(x=>hlT(x.t,g))]).concat(l.tags||'').join(' ')).includes(q)));
+  return h('div',{style:'display:flex;flex-direction:column;gap:12px'},top,
+    H.news&&H.news.length?h('div',{class:'card flat',id:'hl_news',style:'border-left:4px solid #16a34a'},h('b',null,'🆕 '+['नवीन','What\'s new','नया'][ix]),H.news.slice(0,4).map(n=>h('div',{class:'small'},fmtD(n.d)+' · '+hlT(n.t,lg)))):'',
+    L.length?L.map(l=>h('button',{class:'card',id:'hlc_'+l.id,style:'text-align:left;display:flex;gap:10px;align-items:center;cursor:pointer;width:100%',onclick:()=>hlOpen(l)},h('span',{style:'font-size:28px'},l.icon||'📘'),
+      h('div',null,h('b',null,hlT(l.title,lg)),h('div',{class:'small muted'},hlT(l.desc,lg)),h('div',{class:'small muted'},'🎬 · 📷 '+l.steps.length+' · '+HL_RN[l.role][ix])))):h('div',{class:'empty'},['काही सापडलं नाही','Nothing found','कुछ नहीं मिला'][ix]))}
+function hlStop(){try{speechSynthesis.cancel()}catch(_){}}
+function hlSay(texts,lg,i=0){if(!window.speechSynthesis)return;if(i===0)speechSynthesis.cancel();if(i>=texts.length)return;const u=new SpeechSynthesisUtterance(texts[i]);u.lang={mr:'mr-IN',en:'en-IN',hi:'hi-IN'}[lg];
+  const vs=speechSynthesis.getVoices(),v=vs.find(x=>x.lang===u.lang)||vs.find(x=>x.lang&&x.lang.startsWith(lg))||(lg==='mr'?vs.find(x=>x.lang==='hi-IN'):null);if(v)u.voice=v;u.rate=0.95;u.onend=()=>hlSay(texts,lg,i+1);speechSynthesis.speak(u)}
+function hlOpen(l){const lg=hlLg(),H=window.HJ_HELP,ix={mr:0,en:1,hi:2}[lg];hlVid(lg);
+  openSheet((l.icon||'📘')+' '+hlT(l.title,lg),(b,f,draw)=>{const vd=((window.HJ_VID||{})[lg]||{})[l.id];
+    if(!vd&&!HLP['w'+lg]){HLP['w'+lg]=setInterval(()=>{if(((window.HJ_VID||{})[lg]||{})[l.id]){clearInterval(HLP['w'+lg]);HLP['w'+lg]=0;draw()}},700)}
+    b.append(h('div',{class:'small muted'},hlT(l.desc,lg)),vd?h('video',{id:'hl_vid',src:vd,controls:true,playsinline:true,style:'width:100%;border-radius:12px;background:#000;max-height:60vh'}):h('div',{class:'empty',id:'hl_vload'},'🎬 '+['व्हिडिओ लोड होत आहे…','Loading video…','वीडियो लोड हो रहा है…'][ix]),
+      ...l.steps.map((x,i)=>h('div',{class:'card flat',style:'padding:8px'},h('b',null,(i+1)+'. '+hlT(x.t,lg)),H.img&&H.img[x.img]?h('img',{src:H.img[x.img],loading:'lazy',style:'width:100%;max-width:380px;display:block;margin-top:6px;border-radius:10px;border:1px solid var(--line)'}):'')),
+      (l.tips||[]).length?h('div',{class:'card flat',style:'border-left:4px solid #f59e0b'},h('b',null,'💡 '+['लक्षात ठेवा','Remember','याद रखें'][ix]),(l.tips||[]).map(t=>h('div',{class:'small'},'• '+hlT(t,lg)))):'');
+    f.append(h('button',{class:'btn',id:'hl_say',onclick:()=>hlSay([hlT(l.title,lg),...l.steps.map(x=>hlT(x.t,lg)),...(l.tips||[]).map(t=>hlT(t,lg))],lg)},'🔊 '+['ऐका','Listen','सुनें'][ix]),h('button',{class:'btn',id:'hl_stop',onclick:hlStop},'⏹'),h('button',{class:'btn primary',onclick:()=>{hlStop();closeSheet()}},['बंद','Close','बंद'][ix]))})}
 const withEnd=(fn,cf)=>()=>{const e=fn(),c=cf();if(c&&e&&e.append)e.append(c);return e};
 function dedCard(uid,ym){const p=ledTotal(uid,ym,'pur'),q=ledTotal(uid,ym,'pen');if(!p&&!q)return '';
   return h('div',{class:'card'},h('h3',null,T('या महिन्याची कपात','Deductions this month')),h('table',null,h('tbody',null,h('tr',null,h('td',null,lkL('pur')),h('td',{class:'r'},inr(p))),h('tr',null,h('td',null,lkL('pen')),h('td',{class:'r'},inr(q))),h('tr',null,h('td',null,h('b',null,T('एकूण','Total'))),h('td',{class:'r'},h('b',null,inr(p+q)))))),h('div',{class:'small muted'},T('ही रक्कम पगाराच्या दिवशी पगारातून कापली जाईल.','Deducted from salary on pay day.')))}
